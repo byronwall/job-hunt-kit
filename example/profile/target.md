@@ -1,6 +1,6 @@
 ---
 kind: target
-updated: 2026-12-01
+updated: 2026-12-10
 roles:
   - product engineer
   - full-stack engineer
@@ -33,13 +33,17 @@ resume_links:
   linkedin: linkedin.com/in/sam-rivera-example
   projects:
     Trailhead: https://example.com/trailhead
+    Chartlet: https://example.com/chartlet
 # Optional: the URL prefix of your contacts system. `jh check` then requires People to ask links under it.
-# people_url: https://contacts.example.com/people/
+people_url: https://contacts.example.com/people/
 resume_projects:
   featured:
     Trailhead: [PROJ-01]
-  optional: {}
-  hidden: {}
+  optional:
+    Chartlet: [PROJ-02]
+    Pantry Log: [PROJ-03]
+  hidden:
+    Tideline: [PROJ-04]
 ---
 
 # Target

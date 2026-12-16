@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Job Hunt kit</title>
+  <link rel="icon" type="image/svg+xml" href="{{base}}favicon.svg" />
+  <script>
+    // The live demo is a single-page app under {{base}}demo/. GitHub Pages serves this file for its
+    // deep links (…/demo/postings): load the demo shell at that path. Anything else goes home.
+    const demo = "{{base}}demo/";
+    if (location.pathname.startsWith(demo)) {
+      fetch(demo).then((r) => r.text()).then((html) => { document.open(); document.write(html); document.close(); });
+    } else location.replace("{{base}}");
+  </script>
+</head>
+<body></body>
+</html>

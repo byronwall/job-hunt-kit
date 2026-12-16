@@ -19,6 +19,7 @@
     "marked": "^18.2.0",
     "playwright-core": "^1.66.0",
     "solid-js": "^1.9.15",
+    "vinxi": "^0.5.11",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
