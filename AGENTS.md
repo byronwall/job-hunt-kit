@@ -512,3 +512,7 @@ Agent workflows live in the kit's `skills/` (linked as `.agents/skills` and `.cl
 `research-run`, `fit-check`, `draft-resume`, `resume-eval`, `answer-question`, `evidence-interview`, `connections`, `hiring-team`, `interview-prep`, `apply-and-log`, `review-applications`, `reconcile-email`, `follow-up`, `batch-queue` (builds the next batch's queue and orchestrator kickoff), `setup` (fills in a new data folder from a resume), `next` (runs `pnpm jh next` and starts the first step).
 
 `pnpm jh next` and the app's home page show the same next steps, from `nextSteps()` in `src/lib/prompts.ts`. Every prompt the app hands out lives there too, including `workEvidence()`, the work-GitHub prompt. The app's Ask buttons (`src/components/AskAgent.tsx`) open Claude Code (`claude-cli://open`) or Codex (`codex://threads/new`) in the data folder with the prompt filled in, or copy it.
+
+## Landing page
+
+`site/` holds the GitHub Pages site (https://byronwall.github.io/job-hunt-kit/) and its live demo: this app, built as static files on the fictional `example/` folder. `node site/scripts/build.ts` builds `site/dist`; `site/README.md` covers capture, check and deploy. After a UI change, reshoot the screenshots there.
