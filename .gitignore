@@ -1,0 +1,10 @@
+.DS_Store
+*.log
+node_modules/
+.pnpm-store/
+.output/
+.vinxi/
+dist/
+tmp/
+cache/
+.env

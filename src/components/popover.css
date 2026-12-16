@@ -1,0 +1,19 @@
+/* Base for Popover.tsx. `:where` has no weight, so each popover's own class sets its look. */
+:where(.popover) {
+  inset: auto; /* undo the browser's centred default; Popover sets top and left */
+  margin: 0;
+  border: 0;
+  padding: 0;
+  max-width: calc(100vw - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: inherit;
+  --pop-gap: 4px;
+  --pop-x: 0px;
+  --pop-align: start;
+  --pop-max: 100vh;
+}
+.popover {
+  /* --pop-room is the space left in the window on the side it opened. */
+  max-height: min(var(--pop-max), var(--pop-room, 100vh));
+}
