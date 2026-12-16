@@ -6,10 +6,11 @@ import "./ask.css";
 
 // One button that hands a prompt to an agent. It opens the prompt, then Claude Code or Codex in the data
 // folder with the prompt filled in (the user presses Enter there), or copies it. The last choice comes first.
+// copyOnly is for a prompt that runs somewhere else (the work computer): Copy only, with its own hint.
 const KEY = "jh:agent";
 type Agent = "claude" | "codex";
 
-export function AskAgent(props: { label: string; text: () => string; class?: string; browserUrl?: string }) {
+export function AskAgent(props: { label: string; text: () => string; class?: string; browserUrl?: string; copyOnly?: boolean; hint?: string }) {
   const [open, setOpen] = createSignal(false);
   const [last, setLast] = createSignal<Agent>((typeof localStorage !== "undefined" && (localStorage.getItem(KEY) as Agent)) || "claude");
   const root = () => store.index()?.root ?? "";
@@ -31,16 +32,16 @@ export function AskAgent(props: { label: string; text: () => string; class?: str
         <Popover class="ask-pop" role="dialog" aria-label={`Ask an agent: ${props.label}`} onClose={() => setOpen(false)}>
           <p class="ask-text">{props.text()}</p>
           <div class="ask-acts">
-            {links().map((l, i) => (
+            {(props.copyOnly ? [] : links()).map((l, i) => (
               <a class={`btn btn-sm${i === 0 ? " primary" : ""}`} href={l.href} title={l.note} onClick={() => pick(l.id)}>
                 {l.name}
               </a>
             ))}
-            <button type="button" class="btn btn-sm" onClick={(e) => copyText(props.text(), e.currentTarget)}>
+            <button type="button" class={`btn btn-sm${props.copyOnly ? " primary" : ""}`} onClick={(e) => copyText(props.text(), e.currentTarget)}>
               Copy
             </button>
           </div>
-          <p class="ask-hint">The prompt opens filled in. Press Enter there to start.</p>
+          <p class="ask-hint">{props.hint ?? "The prompt opens filled in. Press Enter there to start."}</p>
         </Popover>
       </Show>
     </span>

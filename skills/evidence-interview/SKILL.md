@@ -13,4 +13,6 @@ description: Interview the user to add or sharpen claims in the job-hunt data fo
 5. New work becomes a new claim with the next free ID in that context.
 6. Run `pnpm jh check`.
 
+When a question needs facts that live in an employer's repos (which PRs are the user's, tests, measured results), give the user the work-evidence prompt: `pnpm jh work-prompt <role>` prints it, or the app's Claims page (pick the role, then Ask your work GitHub). It runs on the work computer, never from this folder. Fold the cleaned report in as `docs/prompts/work-evidence.md` says.
+
 For interview preparation, use the `interview-prep` skill and any research run in `research/` on interview methods to choose stories and rehearsal gaps. A practice suggestion or simulated answer is not evidence about the user.

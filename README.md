@@ -28,6 +28,8 @@ The agent reads your resume, writes claims about your work, asks a few questions
 
 Open the app: `pnpm dev` in `~/job-search` (or ask the agent to start it). The home page lists your **next steps**: confirm claims, find jobs, check fit, draft a resume, apply, prepare for an interview. Each step has a button that opens **Claude Code** or **Codex** in your folder with the prompt filled in. Press Enter there to start. Postings, resumes, and outreach have the same buttons.
 
+To back up claims about a job you still have, use your work GitHub. In Claims, pick the role and press **Ask your work GitHub**. Copy the prompt into a coding agent on your work computer. Remove anything confidential from its report, then press **Fold in a work report** and paste it.
+
 In chat, ask "what should I do next?" The `next` skill reads your folder and starts the right step. You never need the `jh` commands; agents run them.
 
 ## Look around first

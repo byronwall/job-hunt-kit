@@ -1,4 +1,6 @@
 import { StartHere } from "../components/StartHere.tsx";
+import { AskAgent } from "../components/AskAgent.tsx";
+import { prompts, workEvidence } from "../lib/prompts.ts";
 import { useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createResource, For, onCleanup, onMount, Show } from "solid-js";
 import { QuestionAnswer } from "../components/AnswerField.tsx";
@@ -69,6 +71,7 @@ export default function Claims() {
     return "";
   };
   const prof = () => PROFILE.find((x) => x.id === selectedCtx());
+  const role = () => (ctxOf(selectedCtx())?.kind === "role" ? ctxOf(selectedCtx()) : undefined);
 
   // Skills by evidence: total claims and confirmed claims per skill.
   const skillStrength = createMemo(() => {
@@ -289,6 +292,19 @@ export default function Claims() {
               </span>
             </Show>
           </div>
+          <Show when={role()}>
+            {(r) => (
+              <div class="cl-acts">
+                <AskAgent
+                  label="Ask your work GitHub"
+                  copyOnly
+                  hint="Run this in a coding agent on your work computer. Remove anything confidential from its report, then fold it in."
+                  text={() => workEvidence(r(), (ix()?.claims ?? []).filter((c) => c.context === r().id))}
+                />
+                <AskAgent label="Fold in a work report" text={() => prompts.foldWork(ix()?.root ?? "", r().path).text} />
+              </div>
+            )}
+          </Show>
           <div class="claim-filters">
             <input class="filter-input" placeholder="Filter claims" value={p("q")} onInput={(e) => setParams({ q: e.currentTarget.value || undefined })} />
             <span class="seg-group" role="group" aria-label="Show">

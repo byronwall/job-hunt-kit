@@ -1,6 +1,6 @@
 // Prompts that hand work to an agent (Claude Code or Codex), and the next steps the folder's state calls for.
 // Pure: the app reads the index from the store, and `jh next` builds it on the server. One function, two views.
-import type { Index, Item } from "./types.ts";
+import type { Claim, Context, Index, Item } from "./types.ts";
 import { applyPrompt } from "./codex.ts";
 
 export type Prompt = { id: string; label: string; text: string };
@@ -37,6 +37,11 @@ export const prompts = {
   followUp: (root: string, path: string): Prompt => ({ id: "follow-up", label: "Draft a follow-up", text: inFolder(root, `use the follow-up skill for ${path}. Draft only; I send every message myself.`) }),
   email: (root: string): Prompt => ({ id: "reconcile-email", label: "Check my email for replies", text: inFolder(root, "use the reconcile-email skill to match replies in my inbox to my applications.") }),
   audit: (root: string): Prompt => ({ id: "audit", label: "Audit my profile", text: inFolder(root, "audit my LinkedIn profile and personal site with the job-hunt kit's docs/prompts/presence-audit.md. Ask me for the links first.") }),
+  foldWork: (root: string, path: string): Prompt => ({
+    id: "fold-work",
+    label: "Fold in a work report",
+    text: inFolder(root, `fold a work evidence report into ${path}, as the job-hunt kit's docs/prompts/work-evidence.md says under "After the report comes back". I paste the report next. I already removed anything confidential.`),
+  }),
   next: (root: string): Prompt => ({ id: "next", label: "What should I do next?", text: inFolder(root, "use the next skill: run pnpm jh next, show me the steps, and start the first one when I agree.") }),
 };
 
@@ -73,4 +78,35 @@ export function nextSteps(ix: Index): Step[] {
   if (fresh) steps.push({ why: `${fresh} new posting${fresh === 1 ? "" : "s"} to triage: shortlist or drop each one.`, href: "/postings?status=new" });
   if (open.length && !fresh && !short.length) steps.push({ why: "Nothing is waiting on you. Find more postings.", prompt: prompts.research(root) });
   return steps;
+}
+
+// Questions for a role with no open ones left: what a work repo can show about the user's part.
+const WORK_QUESTIONS = [
+  "Which repos, features, and services did I build or own? List the 5–8 biggest, with dates.",
+  "For each one, which parts are mine, and which PRs show them?",
+  "Which tests, docs, or design notes did I write for them?",
+  "Which measured results (speed, size, adoption, error rates) appear in PRs, docs, or files in the repo?",
+];
+
+// The work-evidence prompt (docs/prompts/work-evidence.md). It runs in a coding agent on the work
+// computer, not in the data folder, so it names no folder. One question per unanswered Open: item in
+// the role's claims, else WORK_QUESTIONS. The app's Claims page and `jh work-prompt` both show it.
+export function workEvidence(ctx: Context, claims: Claim[]): string {
+  const open = claims.flatMap((c) => c.open.filter((_, i) => !c.answers[i]?.trim()).map((q) => `${q} (claim: ${c.title})`));
+  const qs = (open.length ? open : WORK_QUESTIONS).map((q, i) => `${i + 1}. ${q}`).join("\n");
+  return `You are helping me record facts about my own work as ${ctx.title} at ${ctx.org}, for my personal notes. Read only. Do not change, commit, push, comment, or message anything.
+
+Use the repos and PR history that the GitHub account signed in here can reach. For each question below, answer from git log, git blame, PR bodies, and files. Give the evidence for each answer: repo, path, PR number, or commit, with dates. If the repos cannot answer a question, write "not in repo" and move on. Do not guess.
+
+Rules for the report:
+- Describe only my work. Name no other person; write "a teammate".
+- No customer names, no secret values, no internal URLs, no code.
+- Mark any number that may be confidential (customer counts, usage, eval pass rates, error volumes) with [CONFIDENTIAL?] so I can decide.
+- Keep each answer to 1–3 sentences plus its evidence.
+
+Questions:
+
+${qs}
+
+Write the report as Markdown with one "## Q<n>" section per question.`;
 }

@@ -3691,6 +3691,11 @@ a.ri-row:active {
 .cl-title h2 {
   font-size: var(--fs-lg);
 }
+.cl-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .seg-group.order .seg {
   font-size: var(--fs-sm);
   padding: 2px 8px;

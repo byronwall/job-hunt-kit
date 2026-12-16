@@ -8,7 +8,7 @@ import { search } from "../src/lib/search.ts";
 import { codexLink } from "../src/lib/codex.ts";
 import { fetchForm, needsDraft, type FormField } from "../src/lib/forms.ts";
 import { addAnswer, addLog, addOutreach, buildIndex, markApplied, setInterview, setSection, setStatus } from "../src/lib/server.ts";
-import { nextSteps, prompts } from "../src/lib/prompts.ts";
+import { nextSteps, prompts, workEvidence } from "../src/lib/prompts.ts";
 import { expandK, textPayRange } from "../src/lib/measures.ts";
 import { fitScore, KIND_LABEL, scoreKey, scoreRows } from "../src/lib/fit-score.ts";
 import { combine, draftFitTable, matchClaims, SUPPORTED, writeDraft } from "../src/lib/jev-evidence.ts";
@@ -1223,8 +1223,19 @@ function next() {
   steps.forEach((s, i) => console.log(`${i + 1}. ${s.why}${s.path ? `\n   ${s.path}` : ""}\n   ${s.prompt ? `Ask: ${s.prompt.text}` : `In the app: ${s.href}`}\n`));
 }
 
+// The work-evidence prompt for one role, to paste into a coding agent on the work computer.
+function workPrompt() {
+  const ix = buildIndex();
+  const id = positional()[0];
+  const roles = ix.contexts.filter((c) => c.kind === "role");
+  const ctx = roles.find((c) => c.id === id);
+  if (!ctx) return console.log(`Usage: jh work-prompt <role>. Roles: ${roles.map((c) => c.id).join(", ")}`);
+  console.log(workEvidence(ctx, ix.claims.filter((c) => c.context === ctx.id)));
+}
+
 const usage = `jh: Job Hunt CLI
   next                          what to do next, with the prompt to give an agent
+  work-prompt <role>            the prompt that asks your work GitHub about a role's open questions
   check                         validate files and citations
   claims [text] [--skill a,b] [--theme x] [--status confirmed] [--ids ACME-01,ACME-04] [--brief]
   search "query" [--type posting|company|claim|research|source] [--limit 30]
@@ -1257,7 +1268,7 @@ const usage = `jh: Job Hunt CLI
   batch [--n 40] [--date YYYY-MM-DD] [--all] [--paths]   eligible pool for the next application batch, one posting per company
   applied [words...] [--all]    the pipeline: stage, days since last event, follow-ups due; words match company and title`;
 
-const run: Record<string, () => unknown> = { next, batch, form, apply, answer, status, log, interview, reach, applied, qa, codex, check, claims, resumes, search: searchCmd, feeds, posting: postingAdd, poor, fit, triage, evidence, verify, logos, team };
+const run: Record<string, () => unknown> = { next, "work-prompt": workPrompt, batch, form, apply, answer, status, log, interview, reach, applied, qa, codex, check, claims, resumes, search: searchCmd, feeds, posting: postingAdd, poor, fit, triage, evidence, verify, logos, team };
 try {
   await (run[cmd ?? ""] ?? (() => console.log(usage)))();
 } catch (e) {

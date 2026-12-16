@@ -451,11 +451,12 @@ summary: One line.
 - Every `- [ ]` line is a checkbox in the app, grouped by its `## ` section. The app writes `- [x]` back.
 - Cite claim IDs in drafts, as in resumes. Keep the quiet-search rule: no "open to work" text.
 - `docs/prompts/site-audit.md` is the prompt for an outside agent to audit the user's site. Fold its report into an audit file.
+- `docs/prompts/work-evidence.md` gets facts about a role from the user's work GitHub. The prompt runs on the work computer; the user cleans its report and the agent folds it into that role's experience file. The app's Claims page (pick a role, then Ask your work GitHub) and `pnpm jh work-prompt <role>` build the prompt from the role's open questions.
 
 ## App
 
 `pnpm dev` serves the viewer (set the port in your launch config). It reads files on each request and refreshes when the window regains focus.
-The home page (Pipeline) is read-only: the next interview with its interviewers and prep, the live applications (offer, interviewing, talking) with their rounds, people, and links, and the applications awaiting a reply. Its nav badge counts upcoming interview rounds. It has no checkboxes and no buttons that start agents; agents do that work in chat.
+The home page (Pipeline) is read-only: the next interview with its interviewers and prep, the live applications (offer, interviewing, talking) with their rounds, people, and links, and the applications awaiting a reply. Its nav badge counts upcoming interview rounds. Above them, Next steps lists what the folder needs next, each with an Ask button that hands the prompt to an agent. The agent does the work in chat.
 The postings list sorts by fit score (the Score column), and the posting pane shows it as the "Fit score" row, with each row's points in its popover. The posting pane's fit breakdown uses one row per signal, the most useful parts inline, full detail in a popover on click. Keep new signals in that pattern.
 Every popover, dropdown, menu, and hover card uses `src/components/Popover.tsx`. It draws in the browser's top layer, so a pane's `overflow` or `z-index` cannot hide it; never position one by hand. Mount it while open, give it `onClose`, and set its look and `--pop-*` values on its class. `pnpm typecheck` fails on a hand-built one (`scripts/check-popovers.ts`). Native `title` tooltips and `<select>` need nothing.
 The user triages in the app: Shortlist and Drop set a posting's `status:`, ask for an optional one-line reason, and save it as `status_why:` with a `## Log` line. `jh triage --backtest` prints that reason next to each posting where Jev disagrees with the user. Treat `shortlist` as a request for a fit check, a resume draft, a `connections` refresh of its company when it has no checked route, and a `hiring-team` map when the posting has no team, and never move a posting the user dropped back to `new`.
@@ -464,6 +465,7 @@ The user triages in the app: Shortlist and Drop set a posting's `status:`, ask f
 
 ```bash
 pnpm jh check                      # validate every file and every claim citation
+pnpm jh work-prompt <role>         # the prompt to run on the work computer for a role's open questions
 pnpm jh claims --skill d3          # print claims for a resume or answer (filters: --skill --theme --status --ids)
 pnpm jh search "graph ui"          # ranked search across all Markdown
 pnpm jh feeds pull [--company a,b] [--tag security]   # refresh cache/feeds from data/feeds.json
@@ -509,4 +511,4 @@ Jev questions and the truth table that turns answers into a fit call live in `sr
 Agent workflows live in the kit's `skills/` (linked as `.agents/skills` and `.claude/skills`; the data folder links them the same way). Each skill reads `agent-notes/<skill-name>.md` first:
 `research-run`, `fit-check`, `draft-resume`, `resume-eval`, `answer-question`, `evidence-interview`, `connections`, `hiring-team`, `interview-prep`, `apply-and-log`, `review-applications`, `reconcile-email`, `follow-up`, `batch-queue` (builds the next batch's queue and orchestrator kickoff), `setup` (fills in a new data folder from a resume), `next` (runs `pnpm jh next` and starts the first step).
 
-`pnpm jh next` and the app's home page show the same next steps, from `nextSteps()` in `src/lib/prompts.ts`. Every prompt the app hands out lives there too. The app's Ask buttons (`src/components/AskAgent.tsx`) open Claude Code (`claude-cli://open`) or Codex (`codex://threads/new`) in the data folder with the prompt filled in, or copy it.
+`pnpm jh next` and the app's home page show the same next steps, from `nextSteps()` in `src/lib/prompts.ts`. Every prompt the app hands out lives there too, including `workEvidence()`, the work-GitHub prompt. The app's Ask buttons (`src/components/AskAgent.tsx`) open Claude Code (`claude-cli://open`) or Codex (`codex://threads/new`) in the data folder with the prompt filled in, or copy it.

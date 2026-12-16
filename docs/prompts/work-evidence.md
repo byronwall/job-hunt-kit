@@ -2,32 +2,19 @@
 
 Read `agent-notes/prompt-work-evidence.md` in the data folder first, if it exists. It holds the user's question list and rules for this prompt.
 
-The user runs this prompt in a coding agent on a current-employer machine. The agent reads the employer's repos and PR history and writes one short report. The user reads the report, removes anything confidential, and pastes what is left into a job-hunt session. The job-hunt agent folds it into the matching `experience/<context>.md` file.
+The user runs this prompt in a coding agent on a current-employer machine. The agent reads the employer's repos and PR history as the GitHub account signed in there, and writes one short report. The user reads the report, removes anything confidential, and pastes what is left into a job-hunt session. The job-hunt agent folds it into the matching `experience/<context>.md` file.
 
 The data folder never touches work systems. Work content reaches it only through the user.
 
-## Prompt
+## Get the prompt
 
-Fill the bracketed parts from the claims' `Open:` questions and the user's code host account.
+`workEvidence()` in `src/lib/prompts.ts` builds the prompt for one role. It asks one question per unanswered `Open:` item in that role's claims, or a general set when there are none. It tells the work agent to read only, to name no other person, to leave out customer names, secrets, internal URLs and code, and to mark numbers that may be confidential with `[CONFIDENTIAL?]`.
 
-```text
-You are helping me record facts about my own work for my personal notes. Read only. Do not change, commit, push, comment, or message anything.
+- In the app: Claims, pick the role, then **Ask your work GitHub**, then **Copy**.
+- In a terminal: `pnpm jh work-prompt <role>`. The role is the `id` of an `experience/` file with `kind: role`.
 
-Use the repos and PR history you can reach as me (GitHub user [account]). For each question below, answer from git log, git blame, PR bodies, and files. Give the evidence for each answer: repo, path, PR number, or commit, with dates. If the repo cannot answer a question, write "not in repo" and move on. Do not guess.
-
-Rules for the report:
-- Describe only my work. Name no other person; write "a teammate".
-- No customer names, no secret values, no internal URLs, no code.
-- Mark any number that may be confidential (customer counts, usage, eval pass rates, error volumes) with [CONFIDENTIAL?] so I can decide.
-- Keep each answer to 1–3 sentences plus its evidence.
-
-Questions:
-
-1. [One question per open item. Ask which parts are the user's, which tests exist, which PRs show the work, and which measured results exist.]
-
-Write the report as Markdown with one "## Q<n>" section per question.
-```
+Add the questions from `agent-notes/prompt-work-evidence.md` before you hand the prompt over, if that file has any.
 
 ## After the report comes back
 
-Paste the cleaned report into a job-hunt session and ask to fold it. The agent adds each fact to its claim with `source: work evidence report, <date>`, clears the matching `Open:` item, and keeps every number the user marked confidential out of `Resume lines`.
+Paste the cleaned report into a job-hunt session and ask to fold it. The app's **Fold in a work report** button opens that session. The agent adds each fact to its claim with `source: work evidence report, <date>`, clears the matching `Open:` item, and keeps every number the user marked confidential out of `Resume lines`.
