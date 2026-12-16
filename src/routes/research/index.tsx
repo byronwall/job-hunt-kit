@@ -73,7 +73,7 @@ export default function ResearchIndex() {
                   </span>
                   <span class="num">{x.postings.length || "–"}</span>
                   <span>
-                    <Show when={x.postings.length} fallback={<span class="faint small">{x.sources ? `${x.sources} sources` : "report only"}</span>}>
+                    <Show when={x.postings.length} fallback={<span class="faint small">{x.sources ? `${x.sources} source${x.sources === 1 ? "" : "s"}` : "report only"}</span>}>
                       <FitMix items={x.postings} />
                     </Show>
                   </span>

@@ -32,7 +32,8 @@ export default function ResearchRun() {
     return m;
   });
   const of = (k: string) => kinds()[k] ?? [];
-  const tab = () => p("tab") || "results";
+  // A run that saved only sources (an interview prep run) opens on its report, not on empty results.
+  const tab = () => p("tab") || (store.index() && !of("company").length && !of("posting").length ? "report" : "results");
   // Memos on the raw strings, so a change to `sel` does not regroup the whole run.
   const fitParam = createMemo(() => p("fit"));
   const q = createMemo(() => p("q").toLowerCase());
@@ -111,7 +112,7 @@ export default function ResearchRun() {
           <Show when={!docOnly()}>
             <div class="rn-bar">
               <nav class="rn-tabs" aria-label="Views">
-                <button class="ch-link" classList={{ here: tab() === "results" }} onClick={() => setParams({ tab: undefined })}>
+                <button class="ch-link" classList={{ here: tab() === "results" }} onClick={() => setParams({ tab: "results" })}>
                   <span class="ch-k">Results</span>
                   <span class="ch-n num">{groups().length}</span>
                   <span class="ch-hint">companies · {shownPostings()} postings</span>
@@ -143,7 +144,7 @@ export default function ResearchRun() {
         </header>
 
         <Show when={show("results")}>
-          <Show when={groups().length} fallback={<Empty>Nothing matches. Turn on more fits or clear the search.</Empty>}>
+          <Show when={groups().length} fallback={<Empty>{of("company").length || of("posting").length ? "Nothing matches. Turn on more fits or clear the search." : "This run saved no companies or postings. Its findings are in the report."}</Empty>}>
             <div class="groups">
               <For each={groups()}>
                 {(g) => (
