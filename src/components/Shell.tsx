@@ -66,6 +66,7 @@ export function Shell(props: { children?: JSX.Element }) {
         }),
     );
   const bare = (p: string) => p.replace(/\/$/, "") || "/";
+  const base = bare(import.meta.env.SERVER_BASE_URL || "/").replace(/^\/$/, "");
   onMount(() => {
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -75,7 +76,9 @@ export function Shell(props: { children?: JSX.Element }) {
       const url = new URL(a.href);
       if (url.origin !== location.origin || bare(url.pathname) === bare(location.pathname) || !smooth()) return;
       e.preventDefault();
-      animate(() => navigate(url.pathname + url.search + url.hash));
+      // The router adds its base (the demo site's /job-hunt-kit/demo) itself, so pass the path without it.
+      const path = base && url.pathname.startsWith(base) ? url.pathname.slice(base.length) || "/" : url.pathname;
+      animate(() => navigate(path + url.search + url.hash));
     };
     // `shown` is the path on screen, since location already holds the new one.
     let shown = bare(location.pathname);
