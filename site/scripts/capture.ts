@@ -56,9 +56,14 @@ const clip = async (p: Page, sel: string, pad = 0) => {
 await go(page, "/");
 await save("pipeline", await page.screenshot());
 await go(page, "/claims?ctx=acme&focus=ACME-01");
-await save("claims", await page.screenshot());
+// Steps show tight crops: the panes the step is about, at a size that stays readable.
+const from = async (sel: string, height: number) => {
+  const b = (await page.locator(sel).first().boundingBox())!;
+  return { x: b.x, y: 0, width: 1440 - b.x, height };
+};
+await save("claims", await page.screenshot({ clip: await from(".claims-list", 470) }));
 await go(page, `/postings?status=all&fit=all&sel=${encodeURIComponent(POSTING)}`);
-await save("postings", await page.screenshot());
+await save("postings", await page.screenshot({ clip: await from(".desk-list", 560) }));
 await save("fit", await page.screenshot({ clip: await clip(page, ".detail-pane") }));
 await page.getByRole("button", { name: "Apply with an agent" }).click();
 await page.waitForSelector(".ask-pop");
@@ -66,7 +71,7 @@ await page.waitForTimeout(300);
 await save("apply", await page.screenshot({ clip: await clip(page, ".detail-pane") }));
 await page.keyboard.press("Escape");
 await go(page, `/resumes?sel=${encodeURIComponent(RESUME)}`);
-await save("resume", await page.screenshot());
+await save("resume", await page.screenshot({ clip: await from(".detail-pane", 560) }));
 
 // og.png: the built page's own first view. The touch icon: the favicon at 180 px.
 const og = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1, colorScheme: "light" });
