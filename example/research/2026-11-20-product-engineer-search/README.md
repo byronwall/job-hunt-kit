@@ -7,7 +7,7 @@ status: done
 ---
 ## Summary
 
-The run found 10 companies with 27 open roles that match Sam's target: remote US or Denver hybrid, React or TypeScript, pay at or above $150K. Four companies lead: Lumen Ledger, Quillmark, Copperleaf Labs, and Tidewater Logistics. Ferncastle failed on location.
+The run read 27 open roles at 10 companies and saved the 7 that match Sam's target: remote US or Denver hybrid, React or TypeScript, pay at or above $150K. Four companies lead: Lumen Ledger, Quillmark, Copperleaf Labs, and Tidewater Logistics. Ferncastle failed on location.
 
 ## Method
 

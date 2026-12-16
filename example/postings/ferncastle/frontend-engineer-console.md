@@ -4,7 +4,8 @@ company: ferncastle
 url: https://example.com/ferncastle/jobs/frontend-engineer-console
 source: greenhouse
 found: 2026-12-07
-status: new
+status: dropped
+status_why: Hybrid in Austin
 fit: poor
 fit_why: "Hybrid in Austin, three days a week; outside the Denver area."
 dealbreakers: { remote: no, salary: yes, fulltime: yes }

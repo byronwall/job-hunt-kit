@@ -1,9 +1,9 @@
 ---
 name: Ferncastle
 website: https://example.com/ferncastle
-fit: poor
-status: dropped
-why: Security analytics company; roles are onsite or hybrid in Austin, outside Sam's area.
+fit: maybe
+status: watch
+why: Security analytics with a large dashboard product; good work, but every open role is in Austin.
 concerns: [onsite only, relocation required]
 remote: onsite
 stage: private, Series C
@@ -29,4 +29,4 @@ Source: [contact list](https://contacts.example.com/docs/slate-2026-12) · [rese
 ## Log
 
 - 2026-12-02 · Added from the feed
-- 2026-12-07 · Dropped: onsite in Austin
+- 2026-12-07 · Dropped both postings: onsite in Austin. Watch for a remote role.

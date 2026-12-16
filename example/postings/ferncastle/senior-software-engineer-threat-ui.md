@@ -4,7 +4,8 @@ company: ferncastle
 url: https://example.com/ferncastle/jobs/senior-software-engineer-threat-ui
 source: greenhouse
 found: 2026-12-02
-status: new
+status: dropped
+status_why: Onsite in Austin
 fit: poor
 fit_why: "Onsite in Austin only; Sam needs remote or hybrid in Denver."
 dealbreakers: { remote: no, salary: yes, fulltime: yes }
