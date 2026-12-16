@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Job Hunt kit · a job search run by coding agents on Markdown files</title>
+  <meta name="description" content="Claude Code or Codex finds jobs, checks fit against claims about your work, drafts resumes that cite them, and fills in applications. Your data stays in a folder of Markdown files." />
+  <meta property="og:title" content="Job Hunt kit" />
+  <meta property="og:description" content="A job search run by coding agents on plain Markdown files. You review, and you press Submit." />
+  <meta property="og:image" content="https://byronwall.github.io/job-hunt-kit/og.png" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#e5eaf1" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#11161f" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="apple-touch-icon" href="images/apple-touch-icon.png" />
+  <link rel="alternate" type="text/plain" href="llms.txt" title="llms.txt" />
+  <link rel="stylesheet" href="site.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-in">
+      <a class="brand" href="#top"><img src="favicon.svg" alt="" width="22" height="22" />Job Hunt kit</a>
+      <nav aria-label="Sections">
+        <a href="#demo">Demo</a>
+        <a href="#how">How it goes</a>
+        <a href="#start">Start</a>
+        <a href="#skills">Skills</a>
+        <a class="gh" href="https://github.com/byronwall/job-hunt-kit"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.34c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero wrap">
+      <div class="hero-text">
+        <h1>Run your job search with coding agents, on files you own.</h1>
+        <p class="lede">Claude Code or Codex finds jobs, checks each one against proven claims about your work, drafts resumes that cite those claims, and fills in applications. You review, and you press Submit.</p>
+        <p class="facts">Markdown in a local folder · No account · {{skills}} agent skills · Installs in 3 s (498 packages)</p>
+      </div>
+      <div class="hero-start">
+        <div class="file">
+          <div class="file-bar"><span>Paste into Claude Code or Codex</span><button class="copy" type="button" data-copy="#setup-prompt">Copy</button></div>
+          <pre id="setup-prompt">{{setupPrompt}}</pre>
+        </div>
+        <p class="req">Needs Claude Code or Codex. The agent installs Node 22 and pnpm if they are missing.</p>
+      </div>
+
+      <figure class="demo" id="demo">
+        <div class="demo-bar">
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="demo-title">Live demo · the real app on fictional data: Sam Rivera, {{demoPostings}} postings, {{demoClaims}} claims</span>
+          <a class="demo-open" href="demo/" target="_blank" rel="noopener">Open full window<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3 5 11" /></svg></a>
+        </div>
+        <div class="demo-body">
+          <iframe src="demo/" title="Job Hunt kit live demo" loading="eager"></iframe>
+          <button class="demo-guard" type="button" aria-label="Use the live demo"><span>Click to use the app · Esc to scroll the page</span></button>
+          <a class="demo-still" href="demo/"><img src="images/pipeline.webp" alt="The app's Pipeline page: next steps, the next interview, and live applications" width="1440" height="900" /><span>Open the live demo</span></a>
+        </div>
+      </figure>
+    </section>
+
+    <section class="why wrap narrow" id="why">
+      <h2>Why it exists</h2>
+      <p>A real search makes hundreds of small documents: postings, notes on companies, a resume for each role, the same screening answers again and again, and threads with recruiters. In tabs and docs they drift. A resume line drifts furthest, away from what you can prove.</p>
+      <div class="contrast">
+        <div>
+          <h3>Without it</h3>
+          <ul>
+            <li>A new resume for each role, written from memory</li>
+            <li>Fit judged from the title and a skim</li>
+            <li>The same form fields typed for each application</li>
+          </ul>
+        </div>
+        <div>
+          <h3>With it</h3>
+          <ul>
+            <li>Each resume line cites a claim, and <code>jh check</code> checks every citation</li>
+            <li>A fit check reads each requirement against your claims</li>
+            <li>Saved answers fill each form; you review and press Submit</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="how wrap" id="how">
+      <h2>How a search goes</h2>
+      <p class="sub">Each step is a button in the app. It opens Claude Code or Codex in your folder with the prompt filled in.</p>
+      <ol class="steps">
+        <li id="step-setup">
+          <div class="step-text">
+            <h3><span class="n">1</span>Set up from your resume</h3>
+            <p>The agent reads your resume and writes <em>claims</em>: one piece of work you can prove each, with the numbers and the proof. It asks a few questions about the job you want next.</p>
+            <p class="ask"><span>Ask</span>{{pSetup}}</p>
+            <a class="try" href="demo/claims" data-demo="/claims">See the claims in the demo</a>
+          </div>
+          <button class="shot" type="button" data-shot><img src="images/claims.webp" alt="Claims page: roles on the left, claims in the middle, one claim with its resume lines on the right" width="1440" height="900" loading="lazy" /></button>
+        </li>
+        <li id="step-find">
+          <div class="step-text">
+            <h3><span class="n">2</span>Find jobs</h3>
+            <p>The agent searches job boards and company sites, and saves postings that fit your target. The app sorts them by fit score. You shortlist or drop each one with a key.</p>
+            <p class="ask"><span>Ask</span>{{pResearch}}</p>
+            <a class="try" href="demo/postings" data-demo="/postings">See the postings in the demo</a>
+          </div>
+          <button class="shot" type="button" data-shot><img src="images/postings.webp" alt="Postings page: a list sorted by fit, with the selected posting open beside it" width="1440" height="900" loading="lazy" /></button>
+        </li>
+        <li id="step-fit">
+          <div class="step-text">
+            <h3><span class="n">3</span>Check fit against your proof</h3>
+            <p>For a shortlisted posting, the agent reads each requirement against your claims. Each row says met, partial or gap, and cites the claims it used. Gaps become questions for you.</p>
+            <p class="ask"><span>Ask</span>{{pFit}}</p>
+            <a class="try" href="demo/" data-demo="{{postingRoute}}">See this fit check in the demo</a>
+          </div>
+          <button class="shot" type="button" data-shot><img src="images/fit.webp" alt="A fit check: each requirement with met, partial or gap, and the claim IDs it cites" width="1440" height="900" loading="lazy" /></button>
+        </li>
+        <li id="step-resume">
+          <div class="step-text">
+            <h3><span class="n">4</span>Draft a resume that cites your work</h3>
+            <p>The agent drafts a one-page resume for the posting. Every bullet cites claim IDs, so nothing is invented, and <code>jh check</code> fails on a citation that does not exist.</p>
+            <p class="ask"><span>Ask</span>{{pResume}}</p>
+            <a class="try" href="demo/resumes" data-demo="/resumes">See a resume in the demo</a>
+          </div>
+          <button class="shot" type="button" data-shot><img src="images/resume.webp" alt="Resumes page: a drafted resume with the claim IDs each line cites" width="1440" height="900" loading="lazy" /></button>
+        </li>
+        <li id="step-apply">
+          <div class="step-text">
+            <h3><span class="n">5</span>Apply, then follow through</h3>
+            <p>The agent fills in the employer's form in your browser from your saved answers, and logs every answer it typed. You review and press Submit. Replies, interviews and follow-ups land on the Pipeline page.</p>
+            <p class="ask"><span>Ask</span>{{pApply}}</p>
+            <a class="try" href="demo/" data-demo="{{postingRoute}}">Try the Apply button in the demo</a>
+          </div>
+          <button class="shot" type="button" data-shot><img src="images/apply.webp" alt="The Apply with an agent button open: the prompt, then Open in Claude Code, Open in Codex, or Copy" width="1440" height="900" loading="lazy" /></button>
+        </li>
+      </ol>
+      <p class="next-line">Not sure what is next? <span class="ask inline"><span>Ask</span>{{pNext}}</span></p>
+    </section>
+
+    <section class="worth wrap narrow" id="worth">
+      <h2>Is it worth it?</h2>
+      <div class="contrast">
+        <div>
+          <h3>Worth it if</h3>
+          <ul>
+            <li>You already use Claude Code or Codex, or want a reason to</li>
+            <li>You apply to many roles and want each resume to fit the posting</li>
+            <li>You want your search in files you own, under git, with no account</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Skip it if</h3>
+          <ul>
+            <li>You want a hosted app or a phone app. It runs on your computer.</li>
+            <li>You apply to two or three roles. A resume by hand is faster.</li>
+            <li>You do not want an agent working in your browser</li>
+          </ul>
+        </div>
+      </div>
+      <p class="never"><strong>It never sends anything for you.</strong> Agents draft messages and fill in forms. You send each message and press each Submit. Your data stays in your folder. Your agent's model provider reads what the agent reads, and the optional Jev triage sends posting and claim text to TypeSafe.</p>
+    </section>
+
+    <section class="start wrap narrow" id="start">
+      <h2>How hard is it to start?</h2>
+      <dl class="levels">
+        <dt><span class="lvl">Look around</span><span class="time">under a minute</span></dt>
+        <dd>
+          <p>Use this page's demo, or run the app on the fictional data. Needs Node 22 and pnpm.</p>
+          <div class="file">
+            <div class="file-bar"><span>Terminal</span><button class="copy" type="button" data-copy="#look-cmd">Copy</button></div>
+            <pre id="look-cmd">git clone https://github.com/byronwall/job-hunt-kit
+cd job-hunt-kit
+pnpm install
+pnpm dev</pre>
+          </div>
+        </dd>
+        <dt><span class="lvl">Your own search</span><span class="time">one prompt</span></dt>
+        <dd><p>Paste the <a href="#top">setup prompt</a> with your resume's path. The agent installs the kit, makes <code>~/job-search</code>, writes claims from your resume, and asks a few questions. Your folder is its own git repo; push it only to a private remote.</p></dd>
+        <dt><span class="lvl">Add-ons</span><span class="time">as you need them</span></dt>
+        <dd>
+          <ul>
+            <li><strong>Jev triage:</strong> a TypeSafe API key in <code>.env</code> lets <code>jh triage</code> judge hundreds of postings. Without one, triage uses rules on location and pay.</li>
+            <li><strong>Resume PDFs:</strong> uses the Google Chrome you already have.</li>
+            <li><strong>People routes:</strong> the <code>connections</code> skill searches LinkedIn in your signed-in browser.</li>
+          </ul>
+        </dd>
+      </dl>
+    </section>
+
+    <section class="ref wrap narrow" id="skills">
+      <h2>Skills, prompts and the CLI</h2>
+      <p>Agents read <a href="https://github.com/byronwall/job-hunt-kit/blob/main/AGENTS.md"><code>AGENTS.md</code></a> first: file formats, rules, the CLI and the app. Setup links the kit's {{skills}} skills into your folder as <code>.claude/skills</code> and <code>.agents/skills</code>, so Claude Code and Codex both find them.</p>
+      <table class="skills">
+        <tbody>
+{{skillRows}}
+        </tbody>
+      </table>
+      <p>The kit also holds {{prompts}} longer prompts in <a href="https://github.com/byronwall/job-hunt-kit/tree/main/docs/prompts"><code>docs/prompts/</code></a>: an application worker, a batch orchestrator that runs several workers, a work-evidence prompt for your work GitHub, and audits of your public profile.</p>
+      <details class="cli" id="cli">
+        <summary><code>pnpm jh</code> commands</summary>
+        <div class="file">
+          <div class="file-bar"><span>pnpm jh</span><button class="copy" type="button" data-copy="#jh-help">Copy</button></div>
+          <pre id="jh-help">{{help}}</pre>
+        </div>
+      </details>
+      <p class="agents">For agents: <a href="llms.txt"><code>llms.txt</code></a> lists the docs and every skill as raw Markdown.</p>
+    </section>
+
+    <section class="built wrap narrow" id="built">
+      <h2>How it's built</h2>
+      <div class="arch" role="img" aria-label="Agents and the app both read and write one folder of Markdown files; the kit holds the skills, the CLI and the app">
+        <div class="arch-col"><span class="arch-h">You</span><span>Claude Code or Codex</span><span>the app in your browser</span></div>
+        <span class="arch-arrow" aria-hidden="true">⇄</span>
+        <div class="arch-col strong"><span class="arch-h">~/job-search</span><span>experience/ · profile/</span><span>companies/ · postings/ · resumes/</span></div>
+        <span class="arch-arrow" aria-hidden="true">⇠</span>
+        <div class="arch-col"><span class="arch-h">job-hunt-kit</span><span>skills/ · docs/prompts/</span><span>jh CLI · SolidStart app</span></div>
+      </div>
+      <ul>
+        <li>Markdown files with YAML front matter are the only store. There is no database. Git keeps the history.</li>
+        <li>The app is a SolidStart single-page app. It reads the folder through a few JSON routes and refreshes when an agent changes a file.</li>
+        <li>The <code>jh</code> CLI runs as TypeScript under Node, with no build step. <code>jh check</code> validates every file and every claim citation.</li>
+        <li>This page's demo is the same app, built as static files. A small script answers its JSON routes from the fictional <code>example/</code> folder.</li>
+        <li>{{tsLines}} lines of TypeScript, {{skills}} skills, {{prompts}} prompts. Built by <a href="https://byroni.us">Byron Wall</a>.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <a href="https://github.com/byronwall/job-hunt-kit">github.com/byronwall/job-hunt-kit</a>
+      <a href="https://github.com/byronwall/job-hunt-kit/blob/main/AGENTS.md">AGENTS.md</a>
+      <a href="llms.txt">llms.txt</a>
+      <span class="muted">Built {{built}} from <a href="https://github.com/byronwall/job-hunt-kit/commit/{{commit}}"><code>{{commit}}</code></a></span>
+    </div>
+  </footer>
+
+  <dialog class="lightbox" aria-label="Screenshot">
+    <div class="lb-bar">
+      <span class="lb-title"></span>
+      <span class="lb-acts">
+        <button type="button" class="lb-actual">Actual size</button>
+        <button type="button" class="lb-close" aria-label="Close">Close</button>
+      </span>
+    </div>
+    <div class="lb-stage"><img alt="" /></div>
+  </dialog>
+  <script src="site.js"></script>
+</body>
+</html>

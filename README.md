@@ -1,6 +1,8 @@
 # Job Hunt kit
 
-A job search run by coding agents (Claude Code, Codex) on plain Markdown files.
+A job search run by coding agents (Claude Code, Codex) on plain Markdown files. You review, and you press Submit.
+
+**[Live demo and guide](https://byronwall.github.io/job-hunt-kit/)**: the real app on fictional data, in your browser.
 
 - **Your data is Markdown.** Claims about your work, target companies, postings, fit checks, resumes, reviews, and applications live in one private folder you own.
 - **Agents do the thinking.** Skills in `skills/` tell an agent how to research companies, check fit, draft a resume where every line cites a claim, prepare for interviews, and fill in applications. An agent never sends a message or submits a form without your go-ahead.
@@ -66,3 +68,4 @@ The kit's code reads the data folder from `JH_ROOT`, else the current directory.
 | `src/` | The app. `src/lib/` holds the shared readers and writers. |
 | `example/` | A fictional data folder. |
 | `template/` | The blank data folder that setup fills in. |
+| `site/` | The GitHub Pages site and its live demo. See `site/README.md`. |

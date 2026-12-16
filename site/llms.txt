@@ -1,0 +1,18 @@
+# Job Hunt kit
+
+> A job search run by coding agents (Claude Code, Codex) on plain Markdown files. The kit holds the machinery: agent skills, prompts, a `jh` CLI, and a SolidStart app. Your data lives in your own folder.
+
+Start with AGENTS.md: file formats, rules, the CLI, and the app.
+
+## Docs
+
+- [README](https://raw.githubusercontent.com/byronwall/job-hunt-kit/main/README.md): setup in one prompt, daily use, what setup makes
+- [AGENTS.md](https://raw.githubusercontent.com/byronwall/job-hunt-kit/main/AGENTS.md): formats for claims, companies, postings, resumes, reviews; agent rules; CLI; app
+
+## Skills
+
+{{skillList}}
+
+## Prompts
+
+- [docs/prompts/](https://github.com/byronwall/job-hunt-kit/tree/main/docs/prompts): application worker, batch orchestrator, work evidence, profile and site audits

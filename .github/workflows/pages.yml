@@ -1,0 +1,41 @@
+name: Deploy site to GitHub Pages
+
+# site/scripts/build.ts builds the page and its live demo (the app, built as static files, on the
+# fictional example/ data). The demo follows the app, so app and example changes redeploy too.
+on:
+  push:
+    branches: [main]
+    paths: [site/**, src/**, example/**, skills/**, docs/prompts/**, README.md, package.json, pnpm-lock.yaml, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node site/scripts/build.ts
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/dist
+      - id: deployment
+        uses: actions/deploy-pages@v5
