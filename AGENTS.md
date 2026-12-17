@@ -15,7 +15,7 @@ lines appended to the `## Log` of a posting or company (notes), and a `## Log` l
 - The kit keeps skills in `skills/`. In the kit they are linked as `.agents/skills` and `.claude/skills`. Link them the same way in the data folder.
 - `agent-notes/<skill-name>.md` in the data folder holds the user's personal rules for one skill. Prompts use `agent-notes/prompt-<name>.md`. Every kit skill tells the agent to read its note first.
 - The data folder's `AGENTS.md` holds the user's personal rules and points to this file for formats, CLI, and app.
-- Develop the kit on trunk while it is new: commit each kit improvement straight to `main`. Do not keep it on a side branch or open a PR for it. If the kit folder is checked out on another branch, commit to `main` from a worktree. Do not push unless the user asks.
+- Develop the kit on trunk while it is new. Work in the kit folder on `main`, and commit and push each improvement to `origin/main` as it lands. Do not create a branch, worktree, or PR unless the user asks for one.
 
 ## Rules
 
