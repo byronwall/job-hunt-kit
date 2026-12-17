@@ -92,11 +92,58 @@ async function fetchFeed(f: Feed): Promise<any> {
   return { jobPostings: all };
 }
 
-export async function pullFeed(f: Feed): Promise<number> {
+export async function pullFeed(f: Feed): Promise<Job[]> {
   const data = await fetchFeed(f);
   mkdirSync(CACHE, { recursive: true });
   writeFileSync(join(CACHE, `${f.provider}-${f.slug}.json`), JSON.stringify({ feed: f, fetched: new Date().toISOString(), data }));
-  return normalize(f, data).length;
+  return normalize(f, data);
+}
+
+// Pull plan. Most boards never list a remote or US software role (89% in December 2026), so only "hot" boards
+// pull every night: a software role seen in the last HOT_DAYS, a board the user saved postings from, or a board
+// never pulled. Quiet boards pull one ROTATION-th a night, so each is at most ROTATION days stale.
+// State lives in cache/ (ignored), so a lost cache only means one full pull.
+export const HOT_DAYS = 60;
+export const ROTATION = 7;
+const STATE = join(ROOT, "cache/feed-state.json");
+export type FeedState = Record<string, { checked: string; seen?: string }>;
+export const feedKey = (f: Pick<Feed, "provider" | "slug">) => `${f.provider}:${f.slug}`.toLowerCase();
+export const loadFeedState = (): FeedState => (existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : {});
+export function saveFeedState(s: FeedState) {
+  mkdirSync(join(ROOT, "cache"), { recursive: true });
+  writeFileSync(STATE, JSON.stringify(s));
+}
+
+// Any engineer or developer title except plainly non-software disciplines. Narrower rules missed "Senior Staff
+// Engineer" (Madison Reed) and "Integrations Engineer" (Runlayer) on 2026-12-16.
+const SOFTWARE = /engineer|developer/i;
+const NOT_SOFTWARE = /structural|geotechnical|civil|mechanical|electrical|power systems|transmission|interconnection|process engineer|chemical|manufacturing|quality engineer|field engineer|sales engineer|solutions engineer|support engineer|hardware|rf |firmware/i;
+const US_OR_REMOTE = /\b(US|USA|U\.S\.?|United States|Americas|North America|Anywhere)\b|remote/i;
+// A software role a US remote worker could hold. Loose on purpose: a false hit only keeps a board hot.
+export const hasSoftwareRole = (jobs: Job[]) => jobs.some((j) => SOFTWARE.test(j.title) && !NOT_SOFTWARE.test(j.title) && (j.remote || US_OR_REMOTE.test(j.location)));
+
+export function noteFeed(state: FeedState, f: Feed, jobs: Job[], day: string) {
+  const k = feedKey(f);
+  state[k] = { checked: day, seen: hasSoftwareRole(jobs) ? day : state[k]?.seen };
+}
+
+const dayNum = (d: string) => Math.floor(Date.parse(`${d}T00:00:00Z`) / 864e5);
+const bucket = (k: string) => {
+  let h = 2166136261;
+  for (const c of k) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return (h >>> 0) % ROTATION;
+};
+
+// keep: feed keys to pull every night whatever they show (boards with saved postings).
+export function pullPlan(feeds: Feed[], state: FeedState, keep: Set<string>, day: string) {
+  const hot: Feed[] = [], due: Feed[] = [], quiet: Feed[] = [];
+  for (const f of feeds) {
+    const k = feedKey(f), s = state[k];
+    if (!s || keep.has(k) || (s.seen && dayNum(day) - dayNum(s.seen) <= HOT_DAYS)) hot.push(f);
+    else if (bucket(k) === dayNum(day) % ROTATION || dayNum(day) - dayNum(s.checked) > ROTATION) due.push(f);
+    else quiet.push(f);
+  }
+  return { hot, due, quiet };
 }
 
 const day = (v: unknown) => (v ? new Date(v as string | number).toISOString().slice(0, 10) : undefined);

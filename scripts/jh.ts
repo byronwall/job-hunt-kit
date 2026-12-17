@@ -1,9 +1,9 @@
 // jh: check, search, and export the Markdown store. Run with `pnpm jh <command>`.
 import { execSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { stringify } from "yaml";
-import { cachedJobs, fetchPosting, loadFeeds, probe, pullFeed, saveFeeds, workdayFeed, type Feed, type Job } from "../src/lib/feeds.ts";
+import { cachedJobs, feedKey, fetchPosting, hasSoftwareRole, loadFeeds, loadFeedState, noteFeed, normalize, probe, pullFeed, pullPlan, ROTATION, saveFeeds, saveFeedState, workdayFeed, type Feed, type FeedState, type Job } from "../src/lib/feeds.ts";
 import { search } from "../src/lib/search.ts";
 import { codexLink } from "../src/lib/codex.ts";
 import { fetchForm, needsDraft, type FormField } from "../src/lib/forms.ts";
@@ -273,12 +273,16 @@ function searchCmd() {
 }
 
 const feedUsage = `Usage:
-  pnpm jh feeds pull [--company a,b] [--tag security]
+  pnpm jh feeds pull [--all | --company a,b | --tag security]
+      With no option, pulls tonight's plan: hot boards (a US or remote software role in the last 60 days, or saved postings)
+      and one seventh of the quiet boards. --all pulls every board. Greenhouse runs 3 at a time with backoff on HTTP 429.
+  pnpm jh feeds plan [--write]                        print tonight's plan; --write first rebuilds cache/feed-state.json from cache/feeds/
   pnpm jh feeds scan <terms...> [--any] [--remote] [--us] [--company a,b] [--tag security] [--days 3] [--limit 60] [--fit]
       --fit applies profile/target.md: prints a funnel, the jobs that pass location, pay, and level, and one line per miss.
       Uses Jev (TYPESAFE_API_KEY in .env) when set; answers cache in cache/jev/. --jev-limit 400 caps new calls; --no-jev uses rules only.
   pnpm jh feeds probe <slug...>                       which of Ashby, Greenhouse, Lever answer for each slug
-  pnpm jh feeds add "<Company>" <slug|workday-url> [--tag security]   probe, save to data/feeds.json, and pull`;
+  pnpm jh feeds add "<Company>" <slug|workday-url> [--tag security] [--if-hiring]   probe, save to data/feeds.json, and pull
+      --if-hiring saves the board only when it lists a US or remote software role today (for discovery agents)`;
 
 // Match a feed by exact company name or slug first, then by substring.
 function pickFeeds(): Feed[] {
@@ -292,22 +296,79 @@ function pickFeeds(): Feed[] {
   });
 }
 
-async function pullAll(feeds: Feed[]) {
-  let total = 0;
-  for (let i = 0; i < feeds.length; i += 8) {
-    await Promise.all(
-      feeds.slice(i, i + 8).map(async (f) => {
-        try {
-          const n = await pullFeed(f);
-          total += n;
-          console.log(`ok     ${f.company} (${f.provider}) ${n}`);
-        } catch (e) {
-          console.log(`error  ${f.company} (${f.provider}/${f.slug}): ${(e as Error).message}`);
-        }
-      }),
-    );
+// Boards the user saved postings from: ATS keys from the company files that have a postings folder.
+function savedBoards(): Set<string> {
+  const out = new Set<string>();
+  const dir = join(ROOT, "companies");
+  if (!existsSync(dir)) return out;
+  for (const n of readdirSync(dir)) {
+    const ats = readFileSync(join(dir, n), "utf8").match(/^ats:\s*["']?([a-z]+):([^"'\s]+)/m);
+    if (ats && existsSync(join(ROOT, "postings", n.replace(/\.md$/, "")))) out.add(feedKey({ provider: ats[1] as Feed["provider"], slug: ats[2] }));
   }
-  console.log(`${total} postings from ${feeds.length} feeds in cache/feeds/`);
+  return out;
+}
+
+// Greenhouse answers HTTP 429 when pulled 8 at a time (3,000 of 5,061 boards on 2026-12-16), so it runs in its own,
+// narrower lane with backoff. Every pull records its board in cache/feed-state.json for the next plan.
+async function pullAll(feeds: Feed[]) {
+  const day = today();
+  let total = 0, ok = 0, failed = 0, retries = 0;
+  const pulled: [Feed, Job[]][] = [];
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const lane = async (queue: Feed[], width: number) => {
+    let i = 0;
+    const worker = async () => {
+      while (i < queue.length) {
+        const f = queue[i++];
+        for (let t = 0; ; t++) {
+          try {
+            const jobs = await pullFeed(f);
+            total += jobs.length;
+            ok++;
+            pulled.push([f, jobs]);
+            console.log(`ok     ${f.company} (${f.provider}) ${jobs.length}`);
+            break;
+          } catch (e) {
+            const m = (e as Error).message;
+            if (/429/.test(m) && t < 4) {
+              retries++;
+              await sleep(2000 * 2 ** t);
+              continue;
+            }
+            failed++;
+            console.log(`error  ${f.company} (${f.provider}/${f.slug}): ${m}`);
+            break;
+          }
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: width }, worker));
+  };
+  await Promise.all([lane(feeds.filter((f) => f.provider === "greenhouse"), 3), lane(feeds.filter((f) => f.provider !== "greenhouse"), 8)]);
+  // Re-read just before saving: another agent may have pulled at the same time.
+  const state = loadFeedState();
+  for (const [f, jobs] of pulled) noteFeed(state, f, jobs, day);
+  saveFeedState(state);
+  console.log(`${total} postings from ${ok} of ${feeds.length} feeds in cache/feeds/ · ${failed} failed · ${retries} retries after HTTP 429`);
+}
+
+function printPlan(plan: ReturnType<typeof pullPlan>) {
+  const n = plan.hot.length + plan.due.length;
+  console.log(`plan   ${plan.hot.length} hot + ${plan.due.length} quiet due (1/${ROTATION} rotation or overdue) = ${n} requests; ${plan.quiet.length} quiet boards wait`);
+}
+
+// Rebuild cache/feed-state.json from the cached feed files (one read of cache/feeds/).
+function rebuildFeedState() {
+  const dir = join(ROOT, "cache/feeds");
+  const state: FeedState = {};
+  if (!existsSync(dir)) return state;
+  for (const n of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
+    const { feed, data, fetched } = JSON.parse(readFileSync(join(dir, n), "utf8"));
+    const day = String(fetched ?? "").slice(0, 10) || today();
+    noteFeed(state, feed, normalize(feed, data, fetched ? Date.parse(fetched) : undefined), day);
+  }
+  saveFeedState(state);
+  return state;
 }
 
 const US = /\b(US|USA|U\.S\.?|United States|Americas|North America|Anywhere)(?![A-Za-z])|^remote$/i;
@@ -586,9 +647,18 @@ function setMeta(path: string, values: Record<string, string>) {
 async function feeds() {
   const sub = args[0];
   if (sub === "pull") {
-    const feeds = pickFeeds();
-    if (!feeds.length) return console.log("No feeds match. Check --company or --tag.");
-    return pullAll(feeds);
+    if (has("all") || flag("company") || flag("tag")) {
+      const feeds = pickFeeds();
+      if (!feeds.length) return console.log("No feeds match. Check --company or --tag.");
+      return pullAll(feeds);
+    }
+    const plan = pullPlan(loadFeeds(), loadFeedState(), savedBoards(), today());
+    printPlan(plan);
+    return pullAll([...plan.hot, ...plan.due]);
+  }
+  if (sub === "plan") {
+    const state = has("write") ? rebuildFeedState() : loadFeedState();
+    return printPlan(pullPlan(loadFeeds(), state, savedBoards(), today()));
   }
   if (sub === "scan") {
     const terms = positional().slice(1);
@@ -628,6 +698,18 @@ async function feeds() {
     if (wd) added = [{ ...wd, company }];
     else added = (await probe(target)).map((f) => ({ company, provider: f.provider, slug: target }));
     if (!added.length) return console.log(`No Ashby, Greenhouse, or Lever board answers for "${target}". For Workday, pass the career-site URL.`);
+    // --if-hiring: save a board only when it lists a US or remote software role today. Discovery agents probe
+    // thousands of companies; on 2026-12-16 only 256 of 2,881 boards they saved listed any such role.
+    if (has("if-hiring")) {
+      const hiring: Feed[] = [];
+      for (const f of added) {
+        const jobs = await pullFeed(f).catch(() => [] as Job[]);
+        if (hasSoftwareRole(jobs)) hiring.push(f);
+        else console.log(`skip   ${f.provider}:${f.slug}: no US or remote software role listed`);
+      }
+      if (!hiring.length) return;
+      added = hiring;
+    }
     // Re-read just before saving: several agents may add feeds at once.
     const all = loadFeeds();
     for (const f of added) {
@@ -1239,7 +1321,8 @@ const usage = `jh: Job Hunt CLI
   check                         validate files and citations
   claims [text] [--skill a,b] [--theme x] [--status confirmed] [--ids ACME-01,ACME-04] [--brief]
   search "query" [--type posting|company|claim|research|source] [--limit 30]
-  feeds pull [--company a,b] [--tag t]        refresh cache/feeds
+  feeds pull [--all|--company a,b|--tag t]    refresh cache/feeds: hot boards nightly, quiet ones on a 7-night rotation
+  feeds plan [--write]                        print tonight's pull plan; --write rebuilds it from cache/feeds
   feeds scan <terms...> [--any] [--remote] [--us] [--company a,b] [--tag t] [--days n] [--limit 60] [--fit]
   feeds probe <slug...>                       find a company's ATS board
   feeds add "<Company>" <slug|workday-url> [--tag t]

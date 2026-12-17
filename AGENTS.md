@@ -469,11 +469,12 @@ pnpm jh check                      # validate every file and every claim citatio
 pnpm jh work-prompt <role>         # the prompt to run on the work computer for a role's open questions
 pnpm jh claims --skill d3          # print claims for a resume or answer (filters: --skill --theme --status --ids)
 pnpm jh search "graph ui"          # ranked search across all Markdown
-pnpm jh feeds pull [--company a,b] [--tag security]   # refresh cache/feeds from data/feeds.json
+pnpm jh feeds pull [--all | --company a,b | --tag security]   # refresh cache/feeds: hot boards nightly, quiet boards on a 7-night rotation; Greenhouse 3 at a time
+pnpm jh feeds plan [--write]       # print tonight's pull plan and request count; --write rebuilds cache/feed-state.json from cache/feeds/
 pnpm jh feeds scan frontend "full stack" --any --tag security --us --remote [--days 5]   # search cached postings; --days keeps roles first published in the last N days
 pnpm jh feeds scan frontend "full stack" --any --tag security --fit   # apply target location, pay, and level (Jev when TYPESAFE_API_KEY is in .env)
 pnpm jh feeds probe <slug...>      # find which ATS (Ashby, Greenhouse, Lever) a company uses
-pnpm jh feeds add "Name" <slug|workday-url> [--tag t]   # save a feed, then pull it
+pnpm jh feeds add "Name" <slug|workday-url> [--tag t] [--if-hiring]   # save a feed, then pull it; --if-hiring skips a board with no US or remote software role
 pnpm jh posting add <url> [--research <run>]   # fetch an Ashby, Greenhouse, Lever, or Workday posting
 pnpm jh poor                       # list poor-fit companies and postings with reasons
 pnpm jh fit [--sort score|fit] [--status new,shortlist] [--drafts]   # weighted fit scores, best first; --drafts adds Jev draft scores
