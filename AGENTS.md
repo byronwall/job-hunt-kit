@@ -280,7 +280,7 @@ The upload copy of a resume is `resumes/applications/<First>-<Last>_<Company>_<R
 
 A logged application waits for review while it has no `qa:` date. `pnpm jh qa` lists the queue with mechanical checks. The `review-applications` skill reads each one and records `qa: <date>` with `pnpm jh qa <posting> --pass`.
 
-When the user applies, the posting gets `status: applied`, `applied: YYYY-MM-DD`, `resume:` (the path of the resume sent), and `via:` (the ATS or route). `pnpm jh apply` and the app's Mark applied form write these and a log line. Later stages are `talking`, `interviewing`, `offer`, `rejected`, and `ghosted` (no reply after about 21 days; set only when the user agrees). Each status change writes a `## Log` line with its reason, so the log is the posting's status history. `pnpm jh applied` lists the pipeline with days since the last event.
+When the user applies, the posting gets `status: applied`, `applied: YYYY-MM-DD`, `resume:` (the path of the resume sent), and `via:` (the ATS or route). `pnpm jh apply` and the app's Mark applied form write these and a log line. Later stages are `talking`, `interviewing`, `offer`, `rejected`, and `ghosted` (no reply after about 28 days; set only when the user agrees). Each status change writes a `## Log` line with its reason, so the log is the posting's status history. `pnpm jh applied` lists the pipeline with days since the last event.
 
 `## Application answers` holds every question an application asked and the exact text entered, one block each. `source` cites the ANS or claim IDs. Write it with `pnpm jh answer` (`--file` takes a JSON list).
 

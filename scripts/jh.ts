@@ -1191,7 +1191,7 @@ function qa() {
 
 // Postings in the pipeline, oldest last event first, so stale ones and due follow-ups show at the top.
 // Words filter by company and title (for matching an email). `--all` adds rejected, ghosted, and closed.
-const GHOST_DAYS = 21;
+const GHOST_DAYS = 28;
 function applied() {
   const words = positional().map((w) => w.toLowerCase());
   const want = has("all") ? ["applied", "talking", "interviewing", "offer", "rejected", "ghosted", "closed"] : ["applied", "talking", "interviewing", "offer"];

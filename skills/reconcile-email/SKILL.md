@@ -45,7 +45,7 @@ Goal: every application email is matched to its posting, the posting shows the n
    Use the email's date as `--date` (on `status`, `log`, and `reach`). Do not move a posting backward (for example from `interviewing` to `talking`).
    For each rejection, append a row to `data/rejections.csv`: posting path, `received_at` (time of the employer's receipt email, the best proxy for submit time), `rejected_at` (time of the rejection email), hours between them, and the subject. Use the email client's displayed local times, `YYYY-MM-DD HH:MM`. Archived receipts stay searchable with `in:anywhere`.
 5. Mark every job email read. Archive receipts and rejections (the Archive button, or `e`). Leave next-step, interview, and personal replies in the inbox, read, until the user acts.
-6. Postings in `pnpm jh applied` marked `ghost?` (21 or more days with no event): list them for the user. Set `ghosted` only when they agree: `pnpm jh status <posting.md> ghosted`.
+6. Postings in `pnpm jh applied` marked `ghost?` (28 or more days with no event): list them for the user. Set `ghosted` only when they agree: `pnpm jh status <posting.md> ghosted`.
 7. Run `pnpm jh check`.
 
 ## Report
