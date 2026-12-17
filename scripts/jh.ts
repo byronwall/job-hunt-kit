@@ -3,7 +3,7 @@ import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { stringify } from "yaml";
-import { cachedJobs, feedKey, fetchPosting, hasSoftwareRole, loadFeeds, loadFeedState, noteFeed, normalize, probe, pullFeed, pullPlan, ROTATION, saveFeeds, saveFeedState, workdayFeed, type Feed, type FeedState, type Job } from "../src/lib/feeds.ts";
+import { cachedJobs, feedKey, fetchPosting, hasSoftwareRole, loadFeeds, loadFeedState, noteFeed, normalize, probe, pullFeed, pullPlan, BUDGET, MAX_GAP, saveFeeds, saveFeedState, workdayFeed, type Feed, type FeedState, type Job } from "../src/lib/feeds.ts";
 import { search } from "../src/lib/search.ts";
 import { codexLink } from "../src/lib/codex.ts";
 import { fetchForm, needsDraft, type FormField } from "../src/lib/forms.ts";
@@ -273,10 +273,11 @@ function searchCmd() {
 }
 
 const feedUsage = `Usage:
-  pnpm jh feeds pull [--all | --company a,b | --tag security]
-      With no option, pulls tonight's plan: hot boards (a US or remote software role in the last 60 days, or saved postings)
-      and one seventh of the quiet boards. --all pulls every board. Greenhouse runs 3 at a time with backoff on HTTP 429.
-  pnpm jh feeds plan [--write]                        print tonight's plan; --write first rebuilds cache/feed-state.json from cache/feeds/
+  pnpm jh feeds pull [--budget 3000] [--all | --company a,b | --tag security]
+      With no option, pulls tonight's plan: new boards, boards with saved postings, boards not pulled in 14 days, then the
+      boards most likely to hold a new US or remote software role, up to the budget. Each pull updates that board's rate.
+      --all pulls every board. Greenhouse runs 3 at a time with backoff on HTTP 429.
+  pnpm jh feeds plan [--budget 3000] [--write]        print tonight's plan; --write first rebuilds cache/feed-state.json from cache/feeds/
   pnpm jh feeds scan <terms...> [--any] [--remote] [--us] [--company a,b] [--tag security] [--days 3] [--limit 60] [--fit]
       --fit applies profile/target.md: prints a funnel, the jobs that pass location, pay, and level, and one line per miss.
       Uses Jev (TYPESAFE_API_KEY in .env) when set; answers cache in cache/jev/. --jev-limit 400 caps new calls; --no-jev uses rules only.
@@ -336,6 +337,8 @@ async function pullAll(feeds: Feed[]) {
               continue;
             }
             failed++;
+            // A board that answers 404 or the like counts as checked with no roles, so it backs off; a 429 retries tomorrow.
+            if (!/429/.test(m)) pulled.push([f, []]);
             console.log(`error  ${f.company} (${f.provider}/${f.slug}): ${m}`);
             break;
           }
@@ -353,8 +356,14 @@ async function pullAll(feeds: Feed[]) {
 }
 
 function printPlan(plan: ReturnType<typeof pullPlan>) {
-  const n = plan.hot.length + plan.due.length;
-  console.log(`plan   ${plan.hot.length} hot + ${plan.due.length} quiet due (1/${ROTATION} rotation or overdue) = ${n} requests; ${plan.quiet.length} quiet boards wait`);
+  const by = (w: string) => plan.pull.filter((r) => r.why === w).length;
+  const expect = plan.pull.filter((r) => r.why !== "new").reduce((s, r) => s + r.p, 0);
+  console.log(
+    `plan   ${plan.pull.length} requests: ${by("new")} new, ${by("saved")} saved, ${by("overdue")} not pulled in ${MAX_GAP}+ days, ` +
+      `${by("likely")} most likely to hold a new role (P >= ${plan.cutoff.toFixed(3)}); ${plan.wait} boards wait` +
+      (plan.late ? ` (${plan.late} past ${MAX_GAP} days wait for budget)` : "") + " · " +
+      `about ${expect.toFixed(0)} boards with a new role expected · prior ${(plan.prior * 30).toFixed(2)} roles per board per 30 days`,
+  );
 }
 
 // Rebuild cache/feed-state.json from the cached feed files (one read of cache/feeds/).
@@ -364,7 +373,7 @@ function rebuildFeedState() {
   if (!existsSync(dir)) return state;
   for (const n of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
     const { feed, data, fetched } = JSON.parse(readFileSync(join(dir, n), "utf8"));
-    const day = String(fetched ?? "").slice(0, 10) || today();
+    const day = fetched ? new Date(fetched).toLocaleDateString("en-CA") : today(); // local day, as pullAll records
     noteFeed(state, feed, normalize(feed, data, fetched ? Date.parse(fetched) : undefined), day);
   }
   saveFeedState(state);
@@ -652,13 +661,13 @@ async function feeds() {
       if (!feeds.length) return console.log("No feeds match. Check --company or --tag.");
       return pullAll(feeds);
     }
-    const plan = pullPlan(loadFeeds(), loadFeedState(), savedBoards(), today());
+    const plan = pullPlan(loadFeeds(), loadFeedState(), savedBoards(), today(), Number(flag("budget") ?? BUDGET));
     printPlan(plan);
-    return pullAll([...plan.hot, ...plan.due]);
+    return pullAll(plan.pull.map((r) => r.feed));
   }
   if (sub === "plan") {
     const state = has("write") ? rebuildFeedState() : loadFeedState();
-    return printPlan(pullPlan(loadFeeds(), state, savedBoards(), today()));
+    return printPlan(pullPlan(loadFeeds(), state, savedBoards(), today(), Number(flag("budget") ?? BUDGET)));
   }
   if (sub === "scan") {
     const terms = positional().slice(1);
@@ -1321,8 +1330,8 @@ const usage = `jh: Job Hunt CLI
   check                         validate files and citations
   claims [text] [--skill a,b] [--theme x] [--status confirmed] [--ids ACME-01,ACME-04] [--brief]
   search "query" [--type posting|company|claim|research|source] [--limit 30]
-  feeds pull [--all|--company a,b|--tag t]    refresh cache/feeds: hot boards nightly, quiet ones on a 7-night rotation
-  feeds plan [--write]                        print tonight's pull plan; --write rebuilds it from cache/feeds
+  feeds pull [--budget n] [--all|--company a,b|--tag t]   refresh cache/feeds: the boards most likely to hold a new role, up to the budget
+  feeds plan [--budget n] [--write]           print tonight's pull plan; --write rebuilds it from cache/feeds
   feeds scan <terms...> [--any] [--remote] [--us] [--company a,b] [--tag t] [--days n] [--limit 60] [--fit]
   feeds probe <slug...>                       find a company's ATS board
   feeds add "<Company>" <slug|workday-url> [--tag t]

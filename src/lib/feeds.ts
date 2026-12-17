@@ -99,14 +99,25 @@ export async function pullFeed(f: Feed): Promise<Job[]> {
   return normalize(f, data);
 }
 
-// Pull plan. Most boards never list a remote or US software role (89% in December 2026), so only "hot" boards
-// pull every night: a software role seen in the last HOT_DAYS, a board the user saved postings from, or a board
-// never pulled. Quiet boards pull one ROTATION-th a night, so each is at most ROTATION days stale.
+// Pull plan. Each board has a rate: target roles it posts per day, learned from its pulls. The rate starts from
+// the target roles the board first-published in the 90 days before its first pull. Each pull then adds the new
+// target-role IDs it sees. Old evidence fades with a 60-day half-life, and a pooled prior worth PRIOR_DAYS keeps
+// a quiet board's rate above zero. A night pulls boards never pulled, boards with saved postings, and boards
+// MAX_GAP days or more since their last pull (longest gap first). Then it fills the budget with the boards most
+// likely to hold a new target role: P = 1 - exp(-rate × days since the last pull). The budget is a hard limit
+// after new and saved boards, so a wave of boards that come due together spreads over the next nights. A replay of 2026-11-16 to 2026-12-16 found 95% of
+// remote US engineering roles within 3 days at 3,000 requests a night
+// (~/Projects/planning/tasks/TASK-0033/feed-schedule/).
 // State lives in cache/ (ignored), so a lost cache only means one full pull.
-export const HOT_DAYS = 60;
-export const ROTATION = 7;
+export const BUDGET = 3000;
+export const MAX_GAP = 14;
+const HALF_LIFE = 60;
+const PRIOR_DAYS = 30;
+const BOOT_DAYS = 90;
 const STATE = join(ROOT, "cache/feed-state.json");
-export type FeedState = Record<string, { checked: string; seen?: string }>;
+// n: target roles seen (decayed); t: days watched (decayed); ids: target roles listed at the last pull.
+export type BoardState = { checked: string; n: number; t: number; ids: string[] };
+export type FeedState = Record<string, BoardState>;
 export const feedKey = (f: Pick<Feed, "provider" | "slug">) => `${f.provider}:${f.slug}`.toLowerCase();
 export const loadFeedState = (): FeedState => (existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : {});
 export function saveFeedState(s: FeedState) {
@@ -114,36 +125,53 @@ export function saveFeedState(s: FeedState) {
   writeFileSync(STATE, JSON.stringify(s));
 }
 
-// Any engineer or developer title except plainly non-software disciplines. Narrower rules missed "Senior Staff
-// Engineer" (Madison Reed) and "Integrations Engineer" (Runlayer) on 2026-12-16.
+// Any engineer or developer title except plainly non-software disciplines, in the US or remote. Loose on purpose:
+// a false hit only costs a request. Narrower rules missed "Senior Staff Engineer" (Madison Reed) and
+// "Integrations Engineer" (Runlayer) on 2026-12-16.
 const SOFTWARE = /engineer|developer/i;
 const NOT_SOFTWARE = /structural|geotechnical|civil|mechanical|electrical|power systems|transmission|interconnection|process engineer|chemical|manufacturing|quality engineer|field engineer|sales engineer|solutions engineer|support engineer|hardware|rf |firmware/i;
 const US_OR_REMOTE = /\b(US|USA|U\.S\.?|United States|Americas|North America|Anywhere)\b|remote/i;
-// A software role a US remote worker could hold. Loose on purpose: a false hit only keeps a board hot.
-export const hasSoftwareRole = (jobs: Job[]) => jobs.some((j) => SOFTWARE.test(j.title) && !NOT_SOFTWARE.test(j.title) && (j.remote || US_OR_REMOTE.test(j.location)));
-
-export function noteFeed(state: FeedState, f: Feed, jobs: Job[], day: string) {
-  const k = feedKey(f);
-  state[k] = { checked: day, seen: hasSoftwareRole(jobs) ? day : state[k]?.seen };
-}
+export const isTargetRole = (j: Job) => SOFTWARE.test(j.title) && !NOT_SOFTWARE.test(j.title) && (j.remote || US_OR_REMOTE.test(j.location));
+export const hasSoftwareRole = (jobs: Job[]) => jobs.some(isTargetRole);
 
 const dayNum = (d: string) => Math.floor(Date.parse(`${d}T00:00:00Z`) / 864e5);
-const bucket = (k: string) => {
-  let h = 2166136261;
-  for (const c of k) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return (h >>> 0) % ROTATION;
-};
 
-// keep: feed keys to pull every night whatever they show (boards with saved postings).
-export function pullPlan(feeds: Feed[], state: FeedState, keep: Set<string>, day: string) {
-  const hot: Feed[] = [], due: Feed[] = [], quiet: Feed[] = [];
-  for (const f of feeds) {
-    const k = feedKey(f), s = state[k];
-    if (!s || keep.has(k) || (s.seen && dayNum(day) - dayNum(s.seen) <= HOT_DAYS)) hot.push(f);
-    else if (bucket(k) === dayNum(day) % ROTATION || dayNum(day) - dayNum(s.checked) > ROTATION) due.push(f);
-    else quiet.push(f);
+export function noteFeed(state: FeedState, f: Feed, jobs: Job[], today: string) {
+  const k = feedKey(f), old = state[k];
+  const target = jobs.filter(isTargetRole);
+  const ids = target.map((j) => j.id || j.url || j.title);
+  if (!old) {
+    const recent = target.filter((j) => j.posted && dayNum(today) - dayNum(j.posted) <= BOOT_DAYS).length;
+    state[k] = { checked: today, n: recent, t: BOOT_DAYS, ids };
+    return;
   }
-  return { hot, due, quiet };
+  const dt = Math.max(0, dayNum(today) - dayNum(old.checked));
+  const seen = new Set(old.ids);
+  const fresh = ids.filter((id) => !seen.has(id)).length;
+  const f2 = 0.5 ** (dt / HALF_LIFE);
+  state[k] = { checked: today, n: old.n * f2 + fresh, t: old.t * f2 + dt, ids };
+}
+
+export type PlannedFeed = { feed: Feed; why: "new" | "saved" | "overdue" | "likely"; p: number };
+
+// keep: feed keys to pull every night (boards with saved postings, so their live state stays current).
+export function pullPlan(feeds: Feed[], state: FeedState, keep: Set<string>, today: string, budget = BUDGET) {
+  const boards = Object.values(state);
+  const prior = boards.reduce((s, b) => s + b.n, 0) / Math.max(1, boards.reduce((s, b) => s + b.t, 0));
+  const rows = feeds.map((feed) => {
+    const s = state[feedKey(feed)];
+    if (!s) return { feed, why: "new" as const, p: 1, gap: 0 };
+    const gap = Math.max(0, dayNum(today) - dayNum(s.checked));
+    const rate = (prior * PRIOR_DAYS + s.n) / (PRIOR_DAYS + s.t);
+    const p = 1 - Math.exp(-rate * gap);
+    return { feed, why: keep.has(feedKey(feed)) ? ("saved" as const) : gap >= MAX_GAP ? ("overdue" as const) : ("likely" as const), p, gap };
+  });
+  const always = rows.filter((r) => r.why === "new" || r.why === "saved");
+  const overdue = rows.filter((r) => r.why === "overdue").sort((a, b) => b.gap - a.gap || b.p - a.p);
+  const likely = rows.filter((r) => r.why === "likely" && r.p > 0).sort((a, b) => b.p - a.p);
+  const take = [...overdue, ...likely].slice(0, Math.max(0, budget - always.length));
+  const late = overdue.length - take.filter((r) => r.why === "overdue").length;
+  return { pull: [...always, ...take] as PlannedFeed[], wait: rows.length - always.length - take.length, late, cutoff: take.filter((r) => r.why === "likely").at(-1)?.p ?? 0, prior };
 }
 
 const day = (v: unknown) => (v ? new Date(v as string | number).toISOString().slice(0, 10) : undefined);

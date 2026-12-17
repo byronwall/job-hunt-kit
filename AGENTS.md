@@ -469,8 +469,8 @@ pnpm jh check                      # validate every file and every claim citatio
 pnpm jh work-prompt <role>         # the prompt to run on the work computer for a role's open questions
 pnpm jh claims --skill d3          # print claims for a resume or answer (filters: --skill --theme --status --ids)
 pnpm jh search "graph ui"          # ranked search across all Markdown
-pnpm jh feeds pull [--all | --company a,b | --tag security]   # refresh cache/feeds: hot boards nightly, quiet boards on a 7-night rotation; Greenhouse 3 at a time
-pnpm jh feeds plan [--write]       # print tonight's pull plan and request count; --write rebuilds cache/feed-state.json from cache/feeds/
+pnpm jh feeds pull [--budget 3000] [--all | --company a,b | --tag security]   # refresh cache/feeds: the boards most likely to hold a new role, each at least every 14 days; Greenhouse 3 at a time
+pnpm jh feeds plan [--budget 3000] [--write]   # print tonight's pull plan and request count; --write rebuilds cache/feed-state.json from cache/feeds/
 pnpm jh feeds scan frontend "full stack" --any --tag security --us --remote [--days 5]   # search cached postings; --days keeps roles first published in the last N days
 pnpm jh feeds scan frontend "full stack" --any --tag security --fit   # apply target location, pay, and level (Jev when TYPESAFE_API_KEY is in .env)
 pnpm jh feeds probe <slug...>      # find which ATS (Ashby, Greenhouse, Lever) a company uses
