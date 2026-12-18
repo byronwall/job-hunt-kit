@@ -22,6 +22,8 @@ export function ResumeHead(props: { d: DocView; actions?: JSX.Element }) {
   const self = () => byPath(props.d.path);
   const target = () => byPath(m().target);
   const sent = () => sentWith(props.d.path);
+  // The exact file uploaded, from the posting's Applied log line (jh apply --pdf).
+  const uploaded = () => sent()?.log?.map((l) => l.text.match(/\((?:\.\.\/)*(resumes\/[^)]+\.pdf)\)/)?.[1]).find(Boolean);
   const revs = () => reviewsOf(props.d.path);
   const open = () => revs().reduce((n, r) => n + (r.todo?.open ?? 0), 0);
   const scores = () => revs().map((r) => r.score).filter((s): s is number => typeof s === "number");
@@ -51,6 +53,16 @@ export function ResumeHead(props: { d: DocView; actions?: JSX.Element }) {
             <Show when={sent()} fallback={<span class="ch-part faint">Not sent</span>}>
               {(s) => <span class="ch-part tone-good">Sent {s().applied ? fmtDate(s().applied!) : ""}</span>}
             </Show>
+            <Show when={uploaded()}>
+              {(pdf) => (
+                <a class="ch-part" href={`/api/file?path=${encodeURIComponent(pdf())}`} target="_blank" rel="noreferrer" title={`The file uploaded with the application: ${pdf()}`}>
+                  Sent PDF
+                </a>
+              )}
+            </Show>
+            <a class="ch-part" href={`/api/resume-pdf?path=${encodeURIComponent(props.d.path)}`} target="_blank" rel="noreferrer" title="Render this resume's current text as a clean PDF">
+              PDF
+            </a>
             <Show when={target()}>
               <A class="ch-part" href={postingHref(target()!.path)}>
                 Open posting

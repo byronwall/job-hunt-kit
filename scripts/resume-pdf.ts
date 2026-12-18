@@ -9,70 +9,23 @@
 // node <kit>/scripts/resume-pdf.ts resumes/<file>.md [--keep-cites]
 // Codex: request permission for each invocation with sandbox_permissions: "require_escalated".
 // Output files in tmp/ use the input basename and are overwritten.
-// Drops front matter, the Omitted and Questions sections, and [CLAIM-NN] citations.
-// A heading line `### Org — Title | Dates` puts the dates on the right.
-// A plain paragraph right under a role heading renders as a muted italic description line.
+// The Markdown-to-HTML step lives in src/lib/resume-html.ts, shared with the app's /api/resume-pdf.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
-import { marked } from "marked";
-import { chromium } from "playwright-core";
-import { targetMeta } from "../src/lib/store.ts";
+import { launchChrome, PAGE_VIEWPORT, resumeHtml } from "../src/lib/resume-html.ts";
 
 const src = process.argv[2];
 if (!src) throw Error("usage: node scripts/resume-pdf.ts <resume.md> [--keep-cites]");
 const keep = process.argv.includes("--keep-cites");
 const name = basename(src, ".md");
 
-let md = readFileSync(src, "utf8").replace(/^---\n[\s\S]*?\n---\n/, "");
-md = md.replace(/\n## (Omitted|Questions)\b[\s\S]*?(?=\n## |$)/g, "\n");
-if (!keep) md = md.replace(/ *\[[A-Z]+-\d+(?:, *[A-Z]+-\d+)*\]/g, "");
-
-// Every URL in the PDF is clickable: the contact line always carries LinkedIn, bare domains such as
-// example.com become links, and a project bullet with no URL links its bold name to the project's page.
-// Both come from resume_links in profile/target.md: { linkedin: linkedin.com/in/you, projects: { Name: url } }.
-const links = targetMeta().resume_links ?? {};
-const LINKEDIN: string = links.linkedin ?? "";
-const PROJECTS: Record<string, string> = links.projects ?? {};
-md = md.replace(/^(# .+\n+)(.+)$/m, (_, h, line: string) => (!LINKEDIN || /linkedin/i.test(line) ? h + line : h + line.replace(/( · github\.com)/, ` · ${LINKEDIN}$1`)));
-// Linkify outside existing Markdown links and emails.
-const DOMAIN = /(?<![\w@./-])((?:[a-z0-9-]+\.)+(?:dev|com|us|io|ai|org|net|app)(?:\/[\w\-./]*[\w/])?)(?![\w@-]|\]\()/gi;
-md = md
-  .split(/(\[[^\]]*\]\([^)]*\))/)
-  .map((part, i) => (i % 2 ? part : part.replace(DOMAIN, (d) => `[${d}](https://${/^linkedin/.test(d) ? "www." + d : d})`)))
-  .join("");
-md = md.replace(/^- \*\*([^*]+)\*\*(.*)$/gm, (line, name: string, rest: string) =>
-  PROJECTS[name] && !/\]\(https?:/.test(rest) ? `- **[${name}](${PROJECTS[name]})**${rest}` : line,
-);
-
-let html = marked.parse(md) as string;
-html = html.replace(/<h3>(.*?) \| (.*?)<\/h3>/g, '<h3><span>$1</span><span class="date">$2</span></h3>');
-
-const css = `
-@page { size: Letter; margin: .45in .55in; }
-* { box-sizing: border-box; }
-html, body { background: white; }
-body { margin: 0; color: #1f2933; font: 10.2pt/1.3 "Helvetica Neue", Arial, sans-serif; }
-h1 { font-size: 21pt; margin: 0; color: #0b2e44; letter-spacing: -.3pt; }
-h1 + p { margin: 1pt 0 6pt; color: #475461; }
-p { margin: 4pt 0; }
-h2 { font-size: 9pt; text-transform: uppercase; letter-spacing: 1.2pt; color: #24425a; border-bottom: .6pt solid #9fb0bf; padding-bottom: 1.5pt; margin: 9pt 0 3pt; }
-h3 { display: flex; justify-content: space-between; gap: 12pt; font-size: 10.4pt; margin: 6pt 0 1pt; color: #0b2e44; break-after: avoid; }
-h3 .date { font-weight: 400; color: #475461; white-space: nowrap; }
-h3 + p { margin: 0 0 1.5pt; color: #475461; font-style: italic; }
-ul { margin: 1pt 0 0; padding-left: 12pt; }
-li { margin: 0 0 1.6pt; break-inside: avoid; }
-a { color: inherit; text-decoration: underline; text-decoration-color: #9fb0bf; text-decoration-thickness: .5pt; text-underline-offset: 1.5pt; }
-strong { color: #0b2e44; }
-`;
-
 mkdirSync("tmp", { recursive: true });
 const htmlPath = resolve(`tmp/${name}.html`);
 const pdfPath = resolve(`tmp/${name}.pdf`);
-writeFileSync(htmlPath, `<!doctype html><html><head><meta charset="utf-8"><title>${name}</title><style>${css}</style></head><body>${html}</body></html>`);
+writeFileSync(htmlPath, resumeHtml(readFileSync(src, "utf8"), name, keep));
 
-// Playwright comes from the Codex runtime, as in resume-workbench/export-pdf.mjs.
-const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-mock-keychain", "--password-store=basic"] });
-const page = await browser.newPage({ viewport: { width: 710, height: 970 } }); // Letter minus margins, in CSS px
+const browser = await launchChrome();
+const page = await browser.newPage({ viewport: PAGE_VIEWPORT });
 await page.goto(`file://${htmlPath}`);
 await page.emulateMedia({ media: "print" });
 const used = await page.evaluate(() => document.body.scrollHeight);
