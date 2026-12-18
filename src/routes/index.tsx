@@ -4,6 +4,7 @@ import { teamsFor } from "../components/HiringTeam.tsx";
 import { InterviewList, Prep, relDay, upcomingOf, whenOf, Who } from "../components/Interviews.tsx";
 import { Empty, Logo } from "../components/ui.tsx";
 import { AskAgent } from "../components/AskAgent.tsx";
+import { PdfLink, sentPdf } from "../components/Application.tsx";
 import { companyOf, fmtDate, ofKind, statusOf, store, today } from "../lib/client.ts";
 import { nextSteps, prompts } from "../lib/prompts.ts";
 import type { Item } from "../lib/types.ts";
@@ -231,6 +232,8 @@ function LiveRow(props: { p: Item }) {
           <Show when={co()}>
             <A href={`/companies?sel=${encodeURIComponent(co()!.path)}`}>Company</A>
           </Show>
+          <Show when={sentPdf(p().log)}>{(pdf) => <PdfLink kind="sent" path={pdf()} />}</Show>
+          <Show when={p().resume}>{(r) => <PdfLink kind="render" path={r()} />}</Show>
           <Show when={p().url}>
             <a href={p().url} target="_blank" rel="noreferrer">
               Job post ↗

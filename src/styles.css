@@ -5575,6 +5575,13 @@ tr.row-link :is(button, .btn) {
 .ch-part {
   white-space: nowrap;
 }
+.pdf-link {
+  white-space: nowrap;
+}
+.pdf-link svg {
+  margin-right: 3px;
+  vertical-align: -2px;
+}
 .ch-part + .ch-part::before {
   content: "·";
   margin: 0 6px;

@@ -2,7 +2,7 @@ import { A } from "@solidjs/router";
 import { For, type JSX, Show } from "solid-js";
 import { byPath, fmtDate, ofKind, postStatus, statusOf } from "../lib/client.ts";
 import type { DocView, Task } from "../lib/types.ts";
-import { fileHref, postingHref, renderHref, RESUME_STAGES, resumeHref, reviewsOf, sentPdf, sentWith } from "./Application.tsx";
+import { PdfLink, postingHref, RESUME_STAGES, resumeHref, reviewsOf, sentPdf, sentWith } from "./Application.tsx";
 import { type NavItem, StickyHead } from "./StickyHead.tsx";
 import { showError } from "./Toast.tsx";
 import { Logo } from "./ui.tsx";
@@ -52,16 +52,8 @@ export function ResumeHead(props: { d: DocView; actions?: JSX.Element }) {
             <Show when={sent()} fallback={<span class="ch-part faint">Not sent</span>}>
               {(s) => <span class="ch-part tone-good">Sent {s().applied ? fmtDate(s().applied!) : ""}</span>}
             </Show>
-            <Show when={uploaded()}>
-              {(pdf) => (
-                <a class="ch-part" href={fileHref(pdf())} target="_blank" rel="noreferrer" title={`The file uploaded with the application: ${pdf()}`}>
-                  Sent PDF
-                </a>
-              )}
-            </Show>
-            <a class="ch-part" href={renderHref(props.d.path)} target="_blank" rel="noreferrer" title="Render this resume's current text as a clean PDF">
-              PDF
-            </a>
+            <Show when={uploaded()}>{(pdf) => <PdfLink kind="sent" path={pdf()} class="ch-part" />}</Show>
+            <PdfLink kind="render" path={props.d.path} class="ch-part" />
             <Show when={target()}>
               <A class="ch-part" href={postingHref(target()!.path)}>
                 Open posting

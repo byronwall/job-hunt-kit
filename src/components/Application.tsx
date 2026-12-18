@@ -21,8 +21,28 @@ export const sentWith = (resume: string) => ofKind("posting").find((i) => i.resu
 // The exact PDF uploaded with an application, from the posting's Applied log line (jh apply --pdf).
 export const sentPdf = (log?: LogEntry[]) => log?.map((l) => l.text.match(/\((?:\.\.\/)*(resumes\/[^)]+\.pdf)\)/)?.[1]).find(Boolean);
 export const fileHref = (pdf: string) => `/api/file?path=${encodeURIComponent(pdf)}`;
-// A fresh, clean PDF of a resume's current text.
-export const renderHref = (resume: string) => `/api/resume-pdf?path=${encodeURIComponent(resume)}`;
+
+// A PDF link that opens in a new tab. "sent": the exact uploaded file (a PDF path).
+// "render": a fresh, clean PDF of a resume's current text, no claim ids (a resume .md path).
+export function PdfLink(props: { kind: "sent" | "render"; path: string; class?: string }) {
+  const sent = () => props.kind === "sent";
+  return (
+    <a
+      class={`pdf-link ${props.class ?? ""}`}
+      href={sent() ? fileHref(props.path) : `/api/resume-pdf?path=${encodeURIComponent(props.path)}`}
+      target="_blank"
+      rel="noreferrer"
+      title={sent() ? `The file uploaded with the application: ${props.path}` : "Render this resume's current text as a clean PDF"}
+    >
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+        <path d="M9.5 1.75H4.25a1 1 0 0 0-1 1v10.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V5z" />
+        <path d="M9.5 1.75V5h3.25" />
+        <path d={sent() ? "M5.75 10l1.6 1.6 3-3.2" : "M5.75 8.25h4.5M5.75 10.75h3"} />
+      </svg>
+      {sent() ? "Sent PDF" : "PDF"}
+    </a>
+  );
+}
 export const resumeHref = (p: string) => `/resumes?sel=${encodeURIComponent(p)}`;
 export const postingHref = (p: string) => `/postings?status=all&fit=all&sel=${encodeURIComponent(p)}`;
 const ACTIVE = ["applied", "talking", "interviewing", "offer", "rejected", "ghosted"];
@@ -63,9 +83,7 @@ function ResumeRow(props: { r: Item; sent?: boolean }) {
           <span class="mini">Final</span>
         </Show>
         <ReviewChips resume={props.r.path} />
-        <a class="small" href={renderHref(props.r.path)} target="_blank" rel="noreferrer" title="Render this resume's current text as a clean PDF">
-          PDF
-        </a>
+        <PdfLink kind="render" path={props.r.path} class="small" />
       </span>
     </li>
   );
@@ -236,9 +254,7 @@ export function ApplicationPanel(props: { path: string; meta: Record<string, any
               {(pdf) => (
                 <>
                   {" · "}
-                  <a href={fileHref(pdf())} target="_blank" rel="noreferrer" title={`The file uploaded with the application: ${pdf()}`}>
-                    Sent PDF
-                  </a>
+                  <PdfLink kind="sent" path={pdf()} />
                 </>
               )}
             </Show>
