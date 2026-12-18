@@ -2,6 +2,7 @@ import { A } from "@solidjs/router";
 import { createSignal, For, Show, type JSX } from "solid-js";
 import { copyText, store } from "../lib/client.ts";
 import { ClaimRef } from "./ClaimPop.tsx";
+import { showError } from "./Toast.tsx";
 
 export function Dot(props: { tone?: string; title?: string }) {
   return <span class={`dot dot-${props.tone || "none"}`} title={props.title} />;
@@ -33,7 +34,7 @@ export function CopyButton(props: { text: () => string; label?: string; class?: 
       type="button"
       class={props.class ?? "icon-btn"}
       title={props.label ?? "Copy"}
-      onClick={(e) => copyText(props.text(), e.currentTarget)}
+      onClick={(e) => copyText(props.text(), e.currentTarget).catch((err) => showError(`Copy failed: ${(err as Error).message}`))}
     >
       <Show when={props.label && props.class} fallback={<CopyIcon />}>
         {props.label}
