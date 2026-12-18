@@ -59,6 +59,8 @@ export type Item = {
   score?: number; // reviews: the reviewer's 1-10 screen score
   type?: string; // reviews: screen | honesty | outside | process
   applied?: string; // postings: date applied
+  via?: string; // postings: the ATS or route the application went through
+  source?: string; // postings: where the posting was found (greenhouse, ashby, web, ...)
   resume?: string; // postings: the resume sent
   log?: LogEntry[]; // postings and companies: ## Log
   interviews?: Interview[]; // postings: ## Interviews, oldest first

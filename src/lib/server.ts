@@ -60,6 +60,8 @@ function toItem(d: Doc, companies: Map<string, string>, floor: number): Item | n
       url: m.url,
       measures: measureOf(m, d.body, floor),
       applied: day(m.applied),
+      via: m.via ? String(m.via) : "",
+      source: m.source ? String(m.source) : "",
       resume: m.resume ? String(m.resume) : "",
       log: parseLog(d.body),
       ...(/^## Interviews\s*$/m.test(d.body) && { interviews: parseInterviews(d.body) }),
