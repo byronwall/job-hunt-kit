@@ -18,6 +18,11 @@ export const resumesFor = (posting: string) =>
     .sort((a, b) => b.path.localeCompare(a.path));
 // The posting that sent this resume, if any.
 export const sentWith = (resume: string) => ofKind("posting").find((i) => i.resume === resume);
+// The exact PDF uploaded with an application, from the posting's Applied log line (jh apply --pdf).
+export const sentPdf = (log?: LogEntry[]) => log?.map((l) => l.text.match(/\((?:\.\.\/)*(resumes\/[^)]+\.pdf)\)/)?.[1]).find(Boolean);
+export const fileHref = (pdf: string) => `/api/file?path=${encodeURIComponent(pdf)}`;
+// A fresh, clean PDF of a resume's current text.
+export const renderHref = (resume: string) => `/api/resume-pdf?path=${encodeURIComponent(resume)}`;
 export const resumeHref = (p: string) => `/resumes?sel=${encodeURIComponent(p)}`;
 export const postingHref = (p: string) => `/postings?status=all&fit=all&sel=${encodeURIComponent(p)}`;
 const ACTIVE = ["applied", "talking", "interviewing", "offer", "rejected", "ghosted"];
@@ -58,6 +63,9 @@ function ResumeRow(props: { r: Item; sent?: boolean }) {
           <span class="mini">Final</span>
         </Show>
         <ReviewChips resume={props.r.path} />
+        <a class="small" href={renderHref(props.r.path)} target="_blank" rel="noreferrer" title="Render this resume's current text as a clean PDF">
+          PDF
+        </a>
       </span>
     </li>
   );
@@ -78,7 +86,7 @@ const resolveRel = (base: string, href: string) => {
 function logHref(base: string, href: string): { href: string; external: boolean } | null {
   if (/^https?:\/\//.test(href)) return { href, external: true };
   const p = href.startsWith("/") ? href.slice(1) : resolveRel(base, href);
-  if (/^resumes\/.+\.pdf$/.test(p)) return { href: `/api/file?path=${encodeURIComponent(p)}`, external: true };
+  if (/^resumes\/.+\.pdf$/.test(p)) return { href: fileHref(p), external: true };
   if (/^resumes\/[^/]+\.md$/.test(p)) return { href: resumeHref(p), external: false };
   if (/^postings\/.+\.md$/.test(p)) return { href: postingHref(p), external: false };
   return null;
@@ -223,6 +231,16 @@ export function ApplicationPanel(props: { path: string; meta: Record<string, any
               <A href={resumeHref(props.meta.resume)} class="wrap-link">
                 {byPath(props.meta.resume)?.angle || String(props.meta.resume).replace(/^resumes\/|\.md$/g, "")}
               </A>
+            </Show>
+            <Show when={sentPdf(props.log)}>
+              {(pdf) => (
+                <>
+                  {" · "}
+                  <a href={fileHref(pdf())} target="_blank" rel="noreferrer" title={`The file uploaded with the application: ${pdf()}`}>
+                    Sent PDF
+                  </a>
+                </>
+              )}
             </Show>
           </p>
         </Show>

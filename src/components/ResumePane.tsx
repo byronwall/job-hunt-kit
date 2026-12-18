@@ -2,7 +2,7 @@ import { A } from "@solidjs/router";
 import { For, type JSX, Show } from "solid-js";
 import { byPath, fmtDate, ofKind, postStatus, statusOf } from "../lib/client.ts";
 import type { DocView, Task } from "../lib/types.ts";
-import { postingHref, RESUME_STAGES, resumeHref, reviewsOf, sentWith } from "./Application.tsx";
+import { fileHref, postingHref, renderHref, RESUME_STAGES, resumeHref, reviewsOf, sentPdf, sentWith } from "./Application.tsx";
 import { type NavItem, StickyHead } from "./StickyHead.tsx";
 import { showError } from "./Toast.tsx";
 import { Logo } from "./ui.tsx";
@@ -22,8 +22,7 @@ export function ResumeHead(props: { d: DocView; actions?: JSX.Element }) {
   const self = () => byPath(props.d.path);
   const target = () => byPath(m().target);
   const sent = () => sentWith(props.d.path);
-  // The exact file uploaded, from the posting's Applied log line (jh apply --pdf).
-  const uploaded = () => sent()?.log?.map((l) => l.text.match(/\((?:\.\.\/)*(resumes\/[^)]+\.pdf)\)/)?.[1]).find(Boolean);
+  const uploaded = () => sentPdf(sent()?.log);
   const revs = () => reviewsOf(props.d.path);
   const open = () => revs().reduce((n, r) => n + (r.todo?.open ?? 0), 0);
   const scores = () => revs().map((r) => r.score).filter((s): s is number => typeof s === "number");
@@ -55,12 +54,12 @@ export function ResumeHead(props: { d: DocView; actions?: JSX.Element }) {
             </Show>
             <Show when={uploaded()}>
               {(pdf) => (
-                <a class="ch-part" href={`/api/file?path=${encodeURIComponent(pdf())}`} target="_blank" rel="noreferrer" title={`The file uploaded with the application: ${pdf()}`}>
+                <a class="ch-part" href={fileHref(pdf())} target="_blank" rel="noreferrer" title={`The file uploaded with the application: ${pdf()}`}>
                   Sent PDF
                 </a>
               )}
             </Show>
-            <a class="ch-part" href={`/api/resume-pdf?path=${encodeURIComponent(props.d.path)}`} target="_blank" rel="noreferrer" title="Render this resume's current text as a clean PDF">
+            <a class="ch-part" href={renderHref(props.d.path)} target="_blank" rel="noreferrer" title="Render this resume's current text as a clean PDF">
               PDF
             </a>
             <Show when={target()}>
