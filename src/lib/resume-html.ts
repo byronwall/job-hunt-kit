@@ -35,7 +35,13 @@ export function resumeHtml(src: string, title: string, keep = false): string {
 }
 
 // The installed Google Chrome, headless. The flags keep macOS from asking for the keychain.
-export const launchChrome = () => chromium.launch({ channel: "chrome", headless: true, args: ["--use-mock-keychain", "--password-store=basic"] });
+export function launchChrome() {
+  // Chrome aborts during macOS app registration inside Codex's Seatbelt sandbox.
+  if (process.env.CODEX_SANDBOX === "seatbelt") {
+    throw new Error('Cannot render a PDF inside the Codex macOS sandbox. Retry the render command or restart the app with sandbox_permissions: "require_escalated".');
+  }
+  return chromium.launch({ channel: "chrome", headless: true, args: ["--use-mock-keychain", "--password-store=basic"] });
+}
 // Letter minus margins, in CSS px.
 export const PAGE_VIEWPORT = { width: 710, height: 970 };
 
