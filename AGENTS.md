@@ -8,7 +8,8 @@ The `jh` CLI checks, searches, and exports the files. The web app reads them, an
 the `status:` line of a posting, company, resume, or review, audit and review checkboxes,
 a claim's `- status:` field, the user's answers to a claim's `Open:` questions, a posting's
 `## Jev draft` section (Draft with Jev), a posting's `applied:` and `resume:` (Mark applied), and
-lines appended to the `## Log` of a posting or company (notes), and a `## Log` line for each posting status change.
+lines appended to the `## Log` of a posting or company (notes), a `## Log` line for each posting status change,
+and review notes on saved application writing in `data/writing-review.md` (the Writing page).
 
 ## Setup
 
@@ -51,6 +52,7 @@ audits/<date>-<slug>.md      # an audit of the user's public presence (LinkedIn,
 audits/assets/               # banner sources and other files an audit drafts
 data/feeds.json              # ATS job feeds (Ashby, Greenhouse, Lever, Workday), with optional tags
 data/linkedin-network.json   # cache of signed-in LinkedIn searches: 1st- and 2nd-degree people per company
+data/writing-review.md       # the user's review notes on saved application writing (Writing page)
 cache/                       # raw feed JSON and fetched pages (ignored by git)
 agent-notes/<skill>.md       # the user's personal rules for one skill (prompts: prompt-<name>.md)
 AGENTS.md                    # the user's personal rules; points to this file
@@ -458,6 +460,7 @@ summary: One line.
 
 `pnpm dev` serves the viewer (set the port in your launch config). It reads files on each request and refreshes when the window regains focus.
 The home page (Pipeline) is read-only: the next interview with its interviewers and prep, the live applications (offer, interviewing, talking) with their rounds, people, and links, and the applications awaiting a reply. Its nav badge counts upcoming interview rounds. Above them, Next steps lists what the folder needs next, each with an Ask button that hands the prompt to an agent. The agent does the work in chat.
+The Writing page (`/writing`) compares the answers saved across applications: every `## Application answers` and `## Answer drafts` block in a scope (the newest record date, a date range, or a pasted list of posting paths), one row per block. It defaults to letters, email bodies, written answers, and blocks the rules in `src/lib/writing.ts` cannot place; routine fields (contact, pay, eligibility, self-identification, files) show under All answers with their text hidden until clicked. The user marks each block Keep, Revise next time, or Check facts, with a reason and proposed wording. Notes go to `data/writing-review.md`, keyed by posting path, section, date, the question's occurrence, and a fingerprint of the question, text, and source. A note whose block changed stays in the file as stale and is never moved to another block. Handoff copies only the notes the user picks, without answer text unless asked and never routine fields. The page writes nothing else. `node scripts/check-writing.ts` checks the reader and the note file on throwaway records.
 The Stats page (`/stats`) is read-only and fits one screen: the whole search in numbers (funnel, replies, applications and postings by day, stages by fit, pay, routes), computed in the browser from the same index. A count links to the Postings list only where that list shows the same count.
 The postings list sorts by fit score (the Score column), and the posting pane shows it as the "Fit score" row, with each row's points in its popover. The posting pane's fit breakdown uses one row per signal, the most useful parts inline, full detail in a popover on click. Keep new signals in that pattern.
 Every popover, dropdown, menu, and hover card uses `src/components/Popover.tsx`. It draws in the browser's top layer, so a pane's `overflow` or `z-index` cannot hide it; never position one by hand. Mount it while open, give it `onClose`, and set its look and `--pop-*` values on its class. `pnpm typecheck` fails on a hand-built one (`scripts/check-popovers.ts`). Native `title` tooltips and `<select>` need nothing.

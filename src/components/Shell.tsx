@@ -13,6 +13,7 @@ const NAV = [
   ["/claims", "Claims", "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM5.5 8l1.8 1.8L10.8 6.3"],
   ["/resumes", "Resumes", "M4 2h5.5L12 4.5V14H4zM9 2v3h3M6 8h4M6 10.5h4"],
   ["/research", "Research", "M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.6 10.6 14 14"],
+  ["/writing", "Writing", "M3 13.5h10M4 11l6.5-6.5 2 2L6 13H4zM9.5 5.5l2 2"],
   ["/stats", "Stats", "M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V9"],
   ["/audits", "Audits", "M3 3.5h10M3 8h10M3 12.5h6M11 11.5l1.3 1.3 2.2-2.6"],
 ] as const;
