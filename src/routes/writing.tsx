@@ -1,13 +1,14 @@
 // Recent writing: compare the answers saved across applications and keep review notes apart from them.
 // Reads /api/writing; notes go to data/writing-review.md. Nothing here changes a posting.
 import { A, useSearchParams } from "@solidjs/router";
-import { createEffect, createMemo, createResource, createSignal, For, type JSX, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createResource, createSignal, For, type JSX, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { ClaimRef } from "../components/ClaimPop.tsx";
 import { postingHref } from "../components/Application.tsx";
 import { Popover } from "../components/Popover.tsx";
 import { showError } from "../components/Toast.tsx";
 import { CopyButton, Hit } from "../components/ui.tsx";
 import { byPath, fmtDate, statusOf, store } from "../lib/client.ts";
+import { repeats, SENTENCE, sentenceKey } from "../lib/similar.ts";
 import type { Block, Decision, Kind, Note, WritingView } from "../lib/writing.ts";
 import "../components/filters.css";
 import "../components/writing.css";
@@ -62,18 +63,6 @@ const words = (s: string, n: number) => s.replace(/\s+/g, " ").trim().split(" ")
 // The first three words, so "I want to …" answers group together.
 const opening = (s: string) => words(s.toLowerCase().replace(/[^\p{L}\p{N}\s'’]/gu, " ").replace(/’/g, "'"), 3);
 const IDS = /\b[A-Z][A-Z0-9]*-\d+\b/g;
-// Questions that ask the same thing in different words share a family; the rest group by their own text.
-function family(q: string): string {
-  const s = q.toLowerCase();
-  if (/cover letter/.test(s)) return "Cover letter";
-  if (/email body/.test(s)) return "Application email";
-  if (/^why\b|why (do|are) you|why join|interest(ed)? in|your interest/.test(s)) return "Why this company";
-  if (/anything else|additional information|elaborate|want us to know/.test(s)) return "Anything else";
-  if (/open.?source|\blinks?\b|github/.test(s)) return "Open source and links";
-  if (/describe a time|accomplishment|shipped|bullets|exceptional|match for|in your own words/.test(s)) return "Evidence of work";
-  return q.replace(/\s+/g, " ").trim();
-}
-
 type Row = Block & { company: string; role: string; status: string; applied: string; note?: Note; stale: Note[]; included: boolean };
 
 export default function Writing() {
@@ -142,31 +131,81 @@ export default function Writing() {
     const s = q().trim().toLowerCase();
     return !s || `${r.company} ${r.role} ${r.question}`.toLowerCase().includes(s);
   };
+  // Similar questions or answers: groups by meaning from a local embedding model on the server
+  // (lib/embed.ts). Asked for once per mode, type and scope, not per filter, so marking an answer never
+  // regroups the list. The first request in a new scope embeds its new texts (about 50 a second).
+  const simMode = () => (group() === "question" || group() === "answer" ? group() : null) as "question" | "answer" | null;
+  const simKey = createMemo(() => (simMode() ? `${simMode()}\n${rows().filter((r) => passType(r)).map((r) => r.id).join("\n")}` : ""));
+  const [simRes] = createResource(simKey, async (k) => {
+    const [mode, ...ids] = k.split("\n") as ["question" | "answer", ...string[]];
+    const byId = new Map(untrack(rows).map((r) => [r.id, r]));
+    const list = ids.map((id) => byId.get(id)!).filter(Boolean);
+    const out = await call<{ groups: { key: string; ids: string[]; terms: string[] }[] }>({
+      op: "similar",
+      mode,
+      items: list.map((r) => ({ id: r.id, text: mode === "question" ? r.question : r.answer, company: r.company, role: r.role })),
+    });
+    const of = new Map<string, string>();
+    const terms = new Map<string, string[]>();
+    const names = new Map<string, string>();
+    const doc = (r: Row) => ({ id: r.id, text: r.answer, drop: r.company });
+    const real = (x: string) => x.trim().split(/\s+/).length > 4 && !/^(hi|hello|dear)\b/i.test(x.trim());
+    // How many answers in scope use each sentence, so a group is named by what sets it apart.
+    const everywhere = new Map(mode === "answer" ? repeats(list.map(doc)).map((x) => [x.key, x.ids.length]) : []);
+    for (const g of out.groups) {
+      terms.set(g.key, g.terms);
+      for (const id of g.ids) of.set(id, g.key);
+      // An answer group is named by its most telling shared sentence: used often in the group and rarely
+      // outside it. A sentence most of whose uses fall outside the group (a stock closing line) does not
+      // name it. With none, the lead's first real sentence does.
+      if (mode === "answer") {
+        const shared = repeats(g.ids.map((id) => doc(byId.get(id)!))).filter((x) => real(x.text) && x.ids.length * 2 >= everywhere.get(x.key)!);
+        const best = shared.sort((x, y) => y.ids.length ** 2 / everywhere.get(y.key)! - x.ids.length ** 2 / everywhere.get(x.key)!)[0];
+        const lead = byId.get(g.key)!.answer.split(SENTENCE).find(real);
+        names.set(g.key, best?.text ?? lead ?? words(byId.get(g.key)!.answer, 12));
+      }
+    }
+    return { mode, of, terms, names };
+  });
+  // Only groups for the mode on screen; while a new mode loads, the list waits under one "Grouping…" head.
+  const sim = () => (simRes.state === "ready" || simRes.state === "refreshing" ? simRes.latest : undefined)?.mode === simMode() ? simRes.latest : undefined;
+  const keyOf = (r: Row) => (simMode() ? (sim() ? (sim()!.of.get(r.id) ?? r.id) : "") : group() === "opening" ? opening(r.answer) : "");
   const shown = createMemo(() => {
     const list = rows().filter((r) => passType(r) && passSec(r) && passDec(r) && passQ(r));
     if (group() === "none") return list;
-    const key = group() === "question" ? (r: Row) => family(r.question) : (r: Row) => opening(r.answer);
     const size = new Map<string, number>();
-    for (const r of list) size.set(key(r), (size.get(key(r)) ?? 0) + 1);
+    for (const r of list) size.set(keyOf(r), (size.get(keyOf(r)) ?? 0) + 1);
     // Repeated groups first, largest first; one-offs after. The sort is stable, so file order holds inside a group.
-    const rank = (r: Row) => (size.get(key(r))! > 1 ? size.get(key(r))! : 0);
-    return [...list].sort((a, b) => rank(b) - rank(a) || (rank(a) ? key(a).localeCompare(key(b)) : 0));
+    const rank = (r: Row) => (size.get(keyOf(r))! > 1 ? size.get(keyOf(r))! : 0);
+    return [...list].sort((a, b) => rank(b) - rank(a) || (rank(a) ? keyOf(a).localeCompare(keyOf(b)) : 0));
   });
   // A group of one is not a pattern: one-offs share a single "Other" group at the end.
-  const keyOf = (r: Row) => (group() === "question" ? family(r.question) : group() === "opening" ? opening(r.answer) : "");
   const keySize = createMemo(() => {
     const m = new Map<string, number>();
     for (const r of shown()) m.set(keyOf(r), (m.get(keyOf(r)) ?? 0) + 1);
     return m;
   });
   const OTHER = "\u0000other";
-  const groupOf = (r: Row) => (keySize().get(keyOf(r))! > 1 ? keyOf(r) : OTHER);
+  const groupOf = (r: Row) => (keyOf(r) && keySize().get(keyOf(r))! > 1 ? keyOf(r) : OTHER);
   const groupSize = createMemo(() => {
     const m = new Map<string, number>();
     for (const r of shown()) m.set(groupOf(r), (m.get(groupOf(r)) ?? 0) + 1);
     return m;
   });
-  const groupLabel = (g: string) => (g === OTHER ? (group() === "opening" ? "Unique openings" : "Other questions") : group() === "opening" ? `“${g}…”` : g);
+  const byId = createMemo(() => new Map(rows().map((r) => [r.id, r])));
+  // A similar group is named by its lead: the question itself, or the opening of the answer.
+  const groupLabel = (g: string) => {
+    if (g === OTHER && simMode() && simRes.error) return `Could not group: ${(simRes.error as Error).message}`;
+    if (g === OTHER && simMode() && !sim()) return "Grouping by meaning…";
+    if (g === OTHER) return group() === "opening" ? "Unique openings" : group() === "answer" ? "Unique answers" : "Other questions";
+    if (group() === "opening") return `“${g}…”`;
+    const lead = byId().get(g);
+    if (!lead) return g;
+    return group() === "question" ? lead.question : `“${sim()?.names.get(g) ?? words(lead.answer, 12)}”`;
+  };
+  const members = (g: string) => shown().filter((r) => groupOf(r) === g);
+  const grp = () => (group() !== "none" && p("grp") && p("grp") !== OTHER && members(p("grp")).length ? p("grp") : "");
+  const openGroup = (g: string) => setParams({ grp: g, view: undefined });
   const count = (f: (r: Row) => boolean) => rows().filter(f).length;
   const filtered = () => type() !== "writing" || sec() !== "all" || dec() !== "any" || !!q() || group() !== "none";
   const reset = () => setParams({ type: undefined, sec: undefined, dec: undefined, q: undefined, group: undefined });
@@ -179,7 +218,7 @@ export default function Writing() {
   const selId = () => p("sel");
   const sel = createMemo(() => rows().find((r) => r.id === selId()));
   const pin = createMemo(() => rows().find((r) => r.id === p("pin")));
-  const go = (id?: string) => setParams({ sel: id, view: undefined });
+  const go = (id?: string) => setParams({ sel: id, view: undefined, grp: undefined });
   createEffect(on(shown, (list) => !selId() && list.length && p("view") !== "handoff" && setParams({ sel: list[0].id }, { replace: true })));
   let listEl!: HTMLDivElement;
   let listTop = 0;
@@ -224,6 +263,7 @@ export default function Writing() {
       if (e.key === "j" || e.key === "ArrowDown") move(1);
       else if (e.key === "k" || e.key === "ArrowUp") move(-1);
       else if (e.key === "p") togglePin();
+      else if (e.key === "g" && sel() && group() !== "none" && groupOf(sel()!) !== OTHER) openGroup(groupOf(sel()!));
       else if (e.key === "n") nextOpen();
       else if (e.key === "/") search.focus();
       else if (e.key === "Escape" && narrowOpen()) back();
@@ -395,9 +435,27 @@ export default function Writing() {
                       {(row, i) => (
                         <>
                           <Show when={group() !== "none" && (i() === 0 || groupOf(shown()[i() - 1]) !== groupOf(row))}>
-                            <li class="wr-group" classList={{ quote: group() === "opening" && groupOf(row) !== OTHER }} role="presentation">
-                              <span>{groupLabel(groupOf(row)) || "(no text)"}</span>
-                              <span class="num muted">{groupSize().get(groupOf(row))}</span>
+                            <li class="wr-group-li" role="presentation">
+                              <Show
+                                when={groupOf(row) !== OTHER}
+                                fallback={
+                                  <span class="wr-group">
+                                    <span class="wr-group-label">{groupLabel(OTHER)}</span>
+                                    <span class="num">{groupSize().get(OTHER)}</span>
+                                  </span>
+                                }
+                              >
+                                <button
+                                  class="wr-group"
+                                  classList={{ quote: group() !== "question", on: grp() === groupOf(row) }}
+                                  aria-pressed={grp() === groupOf(row)}
+                                  title="Read every answer in this group together (g)"
+                                  onClick={() => openGroup(groupOf(row))}
+                                >
+                                  <span class="wr-group-label">{groupLabel(groupOf(row)) || "(no text)"}</span>
+                                  <span class="num">{groupSize().get(groupOf(row))}</span>
+                                </button>
+                              </Show>
                             </li>
                           </Show>
                           <li>
@@ -443,7 +501,7 @@ export default function Writing() {
               </Show>
             </Show>
           </div>
-          <p class="wr-keys muted" title="Keyboard: j or k moves, 1 2 3 decides, ⌘Enter saves and moves on, n jumps to the next unreviewed answer, p pins, / searches">
+          <p class="wr-keys muted" title="Keyboard: j or k moves, 1 2 3 decides, ⌘Enter saves and moves on, n jumps to the next unreviewed answer, p pins, g opens the group of the selected answer, / searches">
             <kbd>j</kbd> <kbd>k</kbd> move · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> decide · <kbd>⌘↵</kbd> save · <kbd>n</kbd> next open · <kbd>p</kbd> pin · <kbd>/</kbd> find
           </p>
         </section>
@@ -454,13 +512,34 @@ export default function Writing() {
           <Show when={p("view") === "stale"}>
             <StaleNotes notes={staleNotes()} onClose={() => setParams({ view: undefined })} />
           </Show>
-          <Show when={!p("view") && sel()} fallback={<Show when={!p("view") && v()}><p class="muted wr-pick-one">Pick an answer on the left.</p></Show>}>
+          <Show when={!p("view") && grp()}>
+            {(g) => (
+              <GroupView
+                label={groupLabel(g())}
+                mode={group()}
+                terms={sim()?.terms.get(g()) ?? []}
+                rows={members(g())}
+                sel={selId()}
+                onOpen={(id) => go(id)}
+                onClose={() => setParams({ grp: undefined })}
+              />
+            )}
+          </Show>
+          <Show when={!p("view") && !grp() && sel()} fallback={<Show when={!p("view") && !grp() && v()}><p class="muted wr-pick-one">Pick an answer on the left.</p></Show>}>
             <div class="wr-detail-in" classList={{ two: !!pin() && pin()!.id !== sel()!.id }}>
               <div class="wr-compare">
                 <Show when={pin() && pin()!.id !== sel()!.id}>
                   <Piece row={pin()!} ids={claimIds()} pinned onPin={() => setParams({ pin: undefined })} />
                 </Show>
-                <Piece row={sel()!} ids={claimIds()} pinned={p("pin") === sel()!.id} onPin={togglePin} onBack={back} />
+                <Piece
+                  row={sel()!}
+                  ids={claimIds()}
+                  pinned={p("pin") === sel()!.id}
+                  onPin={togglePin}
+                  onBack={back}
+                  similar={group() !== "none" && groupOf(sel()!) !== OTHER ? groupSize().get(groupOf(sel()!)) : undefined}
+                  onSimilar={() => openGroup(groupOf(sel()!))}
+                />
               </div>
               <Show when={sel()!.id} keyed>
                 {(_id) => (
@@ -519,6 +598,7 @@ function FilterMenu(props: {
   const GROUPS = [
     ["none", "None"],
     ["question", "Similar questions"],
+    ["answer", "Similar answers"],
     ["opening", "Same opening"],
   ] as const;
   const active = () =>
@@ -645,7 +725,7 @@ function ScopePicker(props: {
 }
 
 // One answer in full: a sticky head with the question, its facts and actions; the text; then kind and source on one line.
-function Piece(props: { row: Row; ids: Set<string>; pinned: boolean; onPin: () => void; onBack?: () => void }) {
+function Piece(props: { row: Row; ids: Set<string>; pinned: boolean; onPin: () => void; onBack?: () => void; similar?: number; onSimilar?: () => void }) {
   const [reveal, setReveal] = createSignal(false);
   createEffect(on(() => props.row.id, () => setReveal(false)));
   const r = () => props.row;
@@ -685,6 +765,11 @@ function Piece(props: { row: Row; ids: Set<string>; pinned: boolean; onPin: () =
           {r().question}
         </h3>
         <span class="wr-piece-acts">
+          <Show when={props.similar}>
+            <button class="btn btn-sm" onClick={props.onSimilar} title="Read this answer with the others in its group (g)">
+              Group <span class="count">{props.similar}</span>
+            </button>
+          </Show>
           <button class="btn btn-sm" classList={{ on: props.pinned }} aria-pressed={props.pinned} onClick={props.onPin} title="Pin this answer to compare others with it (p)">
             {props.pinned ? "Unpin" : "Pin"}
           </button>
@@ -866,6 +951,96 @@ function ReviewForm(props: { row: Row; disabled: boolean; register: (f: (d: Deci
         </button>
       </div>
     </form>
+  );
+}
+
+// Every answer in one group, read together. Sentences that appear in two or more of them are tinted,
+// so the information given again and again stands out. A header opens that answer for review.
+function GroupView(props: { label: string; mode: string; terms: string[]; rows: Row[]; sel: string; onOpen: (id: string) => void; onClose: () => void }) {
+  const reps = createMemo(() => repeats(props.rows.filter((r) => r.included).map((r) => ({ id: r.id, text: r.answer, drop: r.company }))));
+  const reusedKeys = createMemo(() => new Set(reps().map((x) => x.key)));
+  const reused = (x: string, r: Row) => reusedKeys().has(sentenceKey(x, r.company));
+  const [more, setMore] = createSignal(false);
+  const companies = () => new Set(props.rows.map((r) => r.company)).size;
+  const dates = () => {
+    const d = props.rows.map((r) => r.date).filter(Boolean).sort();
+    return !d.length ? "" : d[0] === d.at(-1) ? fmtDate(d[0]) : `${fmtDate(d[0])} – ${fmtDate(d.at(-1)!)}`;
+  };
+  const done = () => props.rows.filter((r) => r.note?.decision).length;
+  // Sentences with the spaces and line breaks between them kept as their own parts.
+  const parts = (s: string) => s.split(/((?<=[.!?])\s+|\n+)/);
+  return (
+    <div class="wr-gv">
+      <header class="wr-gv-head">
+        <h3 class="wr-question">{props.label}</h3>
+        <span class="wr-piece-acts">
+          <button class="btn btn-sm" onClick={props.onClose}>
+            Close
+          </button>
+        </span>
+        <p class="muted small wr-facts">
+          {[
+            `${props.rows.length} ${props.mode === "question" ? "answers to similar questions" : props.mode === "answer" ? "similar answers" : "answers"}`,
+            `${companies()} ${companies() === 1 ? "company" : "companies"}`,
+            dates(),
+            `${done()} reviewed`,
+            reps().length ? `${reps().length} ${reps().length === 1 ? "sentence" : "sentences"} repeated (tinted)` : "no sentence repeated word for word",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        <Show when={props.terms.length}>
+          <p class="small wr-gv-terms">
+            <span class="muted">Shared words</span> {props.terms.join(", ")}
+          </p>
+        </Show>
+      </header>
+      <Show when={reps().length}>
+        <section class="wr-gv-reps">
+          <h4 class="wr-field-label">Said most often</h4>
+          <ol>
+            <For each={more() ? reps() : reps().slice(0, 6)}>
+              {(x) => (
+                <li>
+                  <span class="num wr-gv-n">{x.ids.length}×</span>
+                  <span class="wr-gv-sent">{x.text}</span>
+                </li>
+              )}
+            </For>
+          </ol>
+          <Show when={reps().length > 6}>
+            <button class="text-btn small" onClick={() => setMore(!more())}>
+              {more() ? "Show fewer" : `Show ${reps().length - 6} more`}
+            </button>
+          </Show>
+        </section>
+      </Show>
+      <For each={props.rows}>
+        {(r) => (
+          <article class="wr-gv-item" classList={{ on: r.id === props.sel }}>
+            <button class={`wr-gv-who${r.note?.decision ? ` wr-rail-${DEC_TONE[r.note.decision]}` : ""}`} title="Open this answer to review it" onClick={() => props.onOpen(r.id)}>
+              <span class="wr-gv-co">{r.company}</span>
+              <span class="muted wr-gv-meta">
+                {r.role} · {r.date ? fmtDate(r.date) : "no date"}
+                {r.section === "drafts" ? " · draft" : ""}
+              </span>
+              <span class="wr-state small">
+                <Show when={r.note?.decision}>{(d) => <span class={`wr-tone-${DEC_TONE[d()]}`}>{DEC_LABEL[d()]}</span>}</Show>
+                <span class="wr-gv-open">Review →</span>
+              </span>
+            </button>
+            <Show when={props.mode !== "question" || props.label !== r.question}>
+              <p class="muted small wr-gv-q">{r.question}</p>
+            </Show>
+            <div class="wr-text wr-gv-text">
+              <Show when={r.included} fallback={<span class="muted">{KIND_LABEL[r.kind]} field. Text hidden.</span>}>
+                <For each={parts(r.answer)}>{(x, i) => (i() % 2 ? x : <span classList={{ "wr-rep": reused(x, r) }}>{x}</span>)}</For>
+              </Show>
+            </div>
+          </article>
+        )}
+      </For>
+    </div>
   );
 }
 
