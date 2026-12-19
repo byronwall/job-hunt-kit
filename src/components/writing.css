@@ -1,41 +1,151 @@
 /* ===== Writing: review saved application writing ===== */
-.split.wr {
-  grid-template-columns: minmax(380px, 460px) minmax(0, 1fr);
+.wr-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  container: wr / inline-size;
 }
+.wr-wrap > .split.wr {
+  width: 100%;
+}
+.split.wr {
+  grid-template-columns: minmax(400px, 480px) minmax(0, 1fr);
+}
+
+/* --- List: a fixed head (title, type tabs, search and filter), rows that scroll, one line of keys --- */
 .wr-list {
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  container: wrl / inline-size;
+}
+.wr-top {
+  flex: none;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
 }
 .wr-head {
-  gap: var(--s2);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 2px;
 }
 .wr-head h2 {
-  margin-right: auto;
+  margin: 0;
 }
 .wr-prog {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
+  color: var(--muted);
+}
+.wr-prog .num {
+  text-align: right;
 }
 .wr-bar {
-  width: 64px;
+  display: flex;
+  width: 56px;
   height: 4px;
   border-radius: 2px;
   background: var(--l1-line);
   overflow: hidden;
 }
 .wr-bar > span {
-  display: block;
   height: 100%;
-  background: var(--good);
   transition: width var(--dur-fast) var(--ease);
 }
-.wr-scopebar {
+.wr-bar-keep {
+  background: var(--good);
+}
+.wr-bar-revise {
+  background: var(--warn);
+}
+.wr-bar-check {
+  background: var(--bad);
+}
+
+/* Scope: a quiet button beside the title; its popover holds the mode, the counts and any problems. */
+.wr-scope {
+  min-width: 0;
+}
+.wr-scope-btn {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 0 12px 6px;
+  gap: 5px;
+  width: 148px;
+  height: var(--ctl-icon);
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.wr-scope-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wr-scope-warn {
+  flex: none;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: var(--r-full);
+  background: var(--warn-tint);
+  color: var(--amber-700);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+}
+@media (hover: hover) {
+  .wr-scope-btn:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+}
+.wr-scope-btn:active,
+.wr-scope-btn[aria-expanded="true"] {
+  background: var(--press);
+  color: var(--text);
+}
+.wr-pop {
+  --pop-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: max-content;
+  padding: 8px;
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-pop);
+}
+.wr-pop .cos-pop-facets {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.wr-pop .cos-choices {
+  display: flex;
+}
+.wr-scope-pop {
+  width: 420px;
+}
+.wr-scope-pop {
+  padding: 10px;
+}
+.wr-scope-pop .seg-group {
+  width: fit-content;
+}
+.wr-sc-stats {
+  margin: 0;
+  color: var(--text);
 }
 .wr-range {
   display: inline-flex;
@@ -47,57 +157,123 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  width: 100%;
 }
-.wr-paths textarea,
-.wr-field textarea {
+.wr-paths textarea {
   width: 100%;
   height: auto;
   padding: 6px 8px;
   resize: vertical;
-  font-family: var(--mono);
   font-size: var(--fs-sm);
 }
-.wr-field textarea {
-  font-family: inherit;
-  font-size: var(--fs-md);
-}
-.wr-scope {
-  padding: 0 12px 6px;
-  color: var(--text);
-}
-.wr-issues summary {
-  cursor: pointer;
-  width: fit-content;
-}
 .wr-issue-list {
-  margin: 4px 0 0;
+  margin: 0;
   padding-left: 16px;
-  max-height: 160px;
+  max-height: 200px;
   overflow: auto;
 }
 .wr-issue-list .bad {
   color: var(--bad-ink);
 }
+
+/* Type tabs: counts keep room for their widest value (set inline), so filtering never moves a tab. */
+.wr-tabs {
+  gap: 0;
+  padding: 0 6px;
+  border-bottom: 0;
+}
+.wr-tabs .tab {
+  padding: 5px 6px 6px;
+}
+.wr-tabs .count {
+  display: inline-block;
+  text-align: left;
+}
 .wr-filters {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 0 12px 8px;
-  border-bottom: 1px solid var(--line);
-}
-.wr-filters .seg-group {
-  flex-wrap: wrap;
-  width: fit-content;
-}
-.wr-filter-line {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--line);
 }
-.wr-rows {
+.wr-filters .filter-input {
   flex: 1;
+  min-width: 0;
+}
+.wr-filter {
+  flex: none;
+  width: 210px;
+}
+
+/* Rows: question and date, then company and state, then the opening words. A colored rail marks the decision. */
+.wr-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+.wr-rows .wr-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 1px;
+  padding: 6px 12px 7px;
+  box-shadow: inset 3px 0 0 var(--rail-c, transparent);
+}
+.wr-rail-good {
+  --rail-c: var(--good);
+}
+.wr-rail-warn {
+  --rail-c: var(--warn);
+}
+.wr-rail-bad {
+  --rail-c: var(--bad);
+}
+.wr-q {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-weight: var(--fw-medium);
+  line-height: 1.35;
+}
+.wr-when {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding-top: 1px;
+  white-space: nowrap;
+}
+.wr-pin-icon {
+  color: var(--accent);
+}
+.wr-meta,
+.wr-open-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wr-state {
+  display: inline-flex;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+  font-weight: var(--fw-medium);
+}
+.wr-open-words {
+  grid-column: 1 / -1;
+  color: var(--gray-700);
+}
+.wr-tone-good {
+  color: var(--green-700);
+}
+.wr-tone-warn {
+  color: var(--amber-700);
+}
+.wr-tone-bad {
+  color: var(--bad-ink);
 }
 .wr-group {
   position: sticky;
@@ -106,7 +282,7 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 12px 4px;
+  padding: 5px 12px 4px;
   background: var(--head-tint);
   border-bottom: 1px solid var(--line);
   font-size: var(--fs-xs);
@@ -120,164 +296,179 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.wr-row.pinned {
-  box-shadow: inset 3px 0 0 var(--accent);
+.wr-group.quote {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--fs-sm);
 }
-.wr-q {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-weight: var(--fw-medium);
-}
-.wr-meta,
-.wr-open-words {
+.wr-keys {
+  flex: none;
+  margin: 0;
+  padding: 5px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--head-tint);
+  font-size: var(--fs-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.wr-open-words {
-  color: var(--gray-700);
-}
-.wr-side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
-  flex: none;
-}
-.wr-keys {
-  position: sticky;
-  bottom: 0;
-  margin: 0;
-  padding: 6px 12px;
-  background: var(--panel);
-  border-top: 1px solid var(--line);
-}
-.mini-bad {
-  background: var(--bad-tint);
-  box-shadow: inset 0 0 0 1px var(--bad-line);
-  color: var(--bad-ink);
+.wr kbd,
+.wr-decide kbd {
+  display: inline-block;
+  min-width: 14px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--l1);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-2xs);
+  line-height: 14px;
+  text-align: center;
 }
 
-/* Detail */
-.wr-detail-in {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s4);
-  max-width: 1200px;
-  container-type: inline-size;
+/* --- Detail: the text with a sticky head, and the review beside it (wide) or docked under it --- */
+.split.wr > .wr-detail {
+  padding: 0 20px;
+  background: var(--panel);
+  container: wrd / inline-size;
 }
-.wr-back {
-  display: none;
+.wr-pick-one {
+  padding-top: 16px;
+}
+.wr-detail-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  min-height: 100%;
 }
 .wr-compare {
   display: grid;
-  gap: var(--s4);
+  gap: 16px;
+  min-width: 0;
 }
-.wr-compare.two {
+.wr-detail-in.two .wr-compare {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-@container (max-width: 720px) {
-  .wr-compare.two {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  padding-top: 12px;
 }
 .wr-piece {
   display: flex;
   flex-direction: column;
-  gap: var(--s2);
+  gap: 10px;
   min-width: 0;
+  padding-bottom: 12px;
 }
-.wr-compare.two .wr-piece {
-  padding: var(--s3);
+.wr-detail-in.two .wr-piece {
+  padding: 0 12px 12px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
 }
-.wr-compare.two .wr-piece.pinned {
+.wr-detail-in.two .wr-piece.pinned {
   border-color: var(--accent-line);
   background: var(--blue-25);
 }
 .wr-piece-head {
   position: sticky;
-  top: -16px;
+  top: 0;
   z-index: 1;
-  padding: 4px 0 6px;
-  background: inherit;
-  background-color: var(--panel);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 8px;
+  padding: 12px 0 8px;
+  background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
-.wr-compare.two .wr-piece.pinned .wr-piece-head {
-  background-color: var(--blue-25);
+.wr-detail-in.two .wr-piece-head {
+  padding-top: 10px;
+  background: inherit;
 }
-.wr-piece-top {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s2);
+.wr-detail-in.two .wr-piece.pinned .wr-piece-head {
+  background: var(--blue-25);
+}
+.wr-back {
+  display: none;
 }
 .wr-question {
-  flex: 1;
+  grid-column: 1;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   margin: 0;
-  font-size: var(--fs-lg);
+  font-size: var(--fs-md);
   font-weight: var(--fw-semibold);
-  line-height: var(--lh-tight);
+  line-height: 1.35;
+  text-wrap: pretty;
 }
 .wr-piece-acts {
+  grid-column: 2;
   display: inline-flex;
-  gap: 6px;
-  flex: none;
+  gap: 4px;
 }
 .wr-facts {
-  margin: 4px 0 0;
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .wr-text {
   white-space: pre-wrap;
   font-size: var(--fs-md);
   line-height: 1.6;
   max-width: 76ch;
+  text-wrap: pretty;
+}
+.wr-qfull {
+  margin: 0;
+  max-width: 76ch;
+  font-weight: var(--fw-medium);
+  text-wrap: pretty;
 }
 .wr-hidden {
   margin: 0;
 }
-.wr-source {
+.wr-src {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 8px;
+  gap: 2px 16px;
+  margin: 0;
+  max-width: 76ch;
 }
-.wr-raw {
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.wr-refs {
+.wr-src-refs {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  align-items: baseline;
+  gap: 2px 8px;
 }
-.wr-kind {
-  margin: 0;
+.wr-raw {
+  overflow-wrap: anywhere;
 }
+
+/* The review: decision and status, two notes side by side, then the actions. Sticks to the bottom
+   of the pane, so a long letter never pushes it out of view. */
 .wr-form {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: var(--s2);
-  max-width: 76ch;
-  padding-top: var(--s3);
+  gap: 6px;
+  margin: 0 -20px;
+  padding: 8px 20px 10px;
+  background: var(--panel);
   border-top: 1px solid var(--line);
+  box-shadow: 0 -6px 12px -10px rgb(23 32 48 / 0.18);
 }
-.wr-form-head {
+.wr-form-bar {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--s2);
+  align-items: center;
+  gap: 10px;
 }
-.wr-form-head h3 {
-  margin: 0;
-}
-.wr-decide {
-  width: fit-content;
+.wr-decide .seg {
+  gap: 5px;
 }
 .wr-decide .seg.on.wr-d-good {
   color: var(--green-700);
@@ -294,92 +485,59 @@
   box-shadow: inset 0 0 0 1px var(--bad-line);
   background: var(--bad-tint);
 }
+.wr-status {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wr-status.dirty {
+  color: var(--amber-700);
+}
+.wr-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
 .wr-field {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
+  min-width: 0;
+}
+.wr-field-label {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+}
+.wr-field textarea {
+  width: 100%;
+  height: auto;
+  min-height: 48px;
+  max-height: 180px;
+  padding: 5px 8px;
+  resize: none;
+  field-sizing: content;
+  font-family: inherit;
+  font-size: var(--fs-md);
+  line-height: 1.45;
+}
+.wr-err {
+  margin: 0;
 }
 .wr-form-acts {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 .wr-form-acts .grow {
   flex: 1;
 }
-.wr-handoff {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  max-width: 900px;
-}
-.wr-check {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.wr-pick {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--line);
-}
-.wr-pick > li {
-  padding: 5px 0;
-  border-bottom: 1px solid var(--line);
-}
-.wr-stale {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.wr-preview {
-  margin: 0;
-  padding: var(--s3);
-  max-height: 420px;
-  overflow: auto;
-  white-space: pre-wrap;
-  font-size: var(--fs-sm);
-  background: var(--l1);
-  border-radius: var(--r-md);
-}
-
-/* Narrow: the list, or one answer with a way back. Measured on the page, not the window,
-   since the app keeps a minimum width and the rail takes part of it. */
-.wr-wrap {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  container-type: inline-size;
-}
-.wr-wrap > .split.wr {
-  width: 100%;
-}
-@container (max-width: 860px) {
-  .split.wr {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .wr .list-pane {
-    border-right: 0;
-  }
-  .wr:not(.wr-open) .wr-detail,
-  .wr.wr-open .wr-list {
-    display: none;
-  }
-  .wr-back {
-    display: block;
-  }
-  .wr-detail {
-    padding: 12px 14px 32px;
-  }
-}
-.wr-filters .seg .num,
-.wr-decide .seg .num {
-  margin-left: 4px;
-}
-.wr-decide .seg .num {
-  margin: 0 4px 0 0;
+.wr-reclass {
+  width: 120px;
+  justify-content: flex-start;
 }
 .wr-conflict {
   display: flex;
@@ -396,8 +554,161 @@
   align-items: center;
   gap: 8px;
 }
-.wr-group.quote {
-  text-transform: none;
-  letter-spacing: 0;
+
+/* Wide pane: the review moves to a column beside the text, stuck to the top. */
+@container wrd (min-width: 1000px) {
+  .wr-detail-in {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    column-gap: 20px;
+    height: 100%;
+  }
+  .wr-detail-in {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .wr-compare {
+    height: 100%;
+    overflow-y: auto;
+    align-content: start;
+    scrollbar-gutter: stable;
+  }
+  .wr-form {
+    position: static;
+    height: 100%;
+    overflow-y: auto;
+    margin: 0 -20px 0 0;
+    padding: 12px 20px 12px 16px;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    box-shadow: none;
+    background: var(--head-tint);
+  }
+  .wr-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wr-form-bar {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .wr-status {
+    text-align: left;
+  }
+  .wr-field textarea {
+    min-height: 64px;
+    max-height: 260px;
+  }
+}
+@container wrd (max-width: 640px) {
+  .wr-detail-in.two .wr-compare,
+  .wr-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --- Handoff and stale notes --- */
+.wr-handoff {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 900px;
+  padding: 12px 0 24px;
+}
+.wr-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wr-form-head h3 {
+  margin: 0;
+}
+.wr-handoff > p {
+  margin: 0;
+}
+.wr-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wr-pick {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.wr-pick > li {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.wr-stale {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wr-preview {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 420px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-family: inherit;
   font-size: var(--fs-sm);
+  line-height: 1.5;
+  background: var(--l1);
+  border-radius: var(--r-md);
+}
+
+/* Narrow: the list, or one answer with a way back. Measured on the page, not the window,
+   since the app keeps a minimum width and the rail takes part of it. */
+@container wr (max-width: 860px) {
+  .split.wr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wr .list-pane {
+    border-right: 0;
+  }
+  .wr:not(.wr-open) .wr-detail,
+  .wr.wr-open .wr-list {
+    display: none;
+  }
+  .wr-piece-head:has(.wr-back) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .wr-back {
+    display: inline-flex;
+    grid-column: 1;
+  }
+  .wr-piece-head:has(.wr-back) .wr-question {
+    grid-column: 2;
+  }
+  .wr-piece-head:has(.wr-back) .wr-piece-acts {
+    grid-column: 3;
+  }
+  .wr-piece-head:has(.wr-back) .wr-facts {
+    grid-column: 2 / -1;
+  }
+  .split.wr > .wr-detail {
+    padding: 0 14px;
+  }
+  .wr-form {
+    margin: 0 -14px;
+    padding: 8px 14px 10px;
+  }
+}
+@container wrl (max-width: 440px) {
+  .wr-bar,
+  .wr-head h2 {
+    display: none;
+  }
+  .wr-filter {
+    width: 150px;
+  }
+}
+
+.wr-caret {
+  flex: none;
+  color: var(--muted);
+}
+.cos-trigger.on .wr-caret {
+  display: none;
 }

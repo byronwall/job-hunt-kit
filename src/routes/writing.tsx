@@ -1,13 +1,15 @@
 // Recent writing: compare the answers saved across applications and keep review notes apart from them.
 // Reads /api/writing; notes go to data/writing-review.md. Nothing here changes a posting.
 import { A, useSearchParams } from "@solidjs/router";
-import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createResource, createSignal, For, type JSX, on, onCleanup, onMount, Show } from "solid-js";
 import { ClaimRef } from "../components/ClaimPop.tsx";
 import { postingHref } from "../components/Application.tsx";
+import { Popover } from "../components/Popover.tsx";
 import { showError } from "../components/Toast.tsx";
 import { CopyButton, Hit } from "../components/ui.tsx";
 import { byPath, fmtDate, statusOf, store } from "../lib/client.ts";
 import type { Block, Decision, Kind, Note, WritingView } from "../lib/writing.ts";
+import "../components/filters.css";
 import "../components/writing.css";
 
 const PROSE: Kind[] = ["letter", "email", "written", "uncertain"];
@@ -38,7 +40,7 @@ const TYPES = [
   ["email", "Emails"],
   ["written", "Answers"],
   ["uncertain", "Uncertain"],
-  ["all", "All answers"],
+  ["all", "All"],
 ] as const;
 const DECS = [
   ["any", "Any"],
@@ -250,286 +252,453 @@ export default function Writing() {
   const r = () => v()?.report;
   const staleNotes = () => (v()?.notes ?? []).filter((n) => n.state && n.state !== "current");
 
+  // Problems with the scope, named once: they sit in the scope popover, flagged by a count on its button.
+  const issues = () => {
+    const rep = r();
+    if (!rep) return [];
+    return [
+      v()?.file.error && "review file error",
+      rep.empty.length && `${rep.empty.length} empty`,
+      rep.undated && `${rep.undated} undated`,
+      rep.unreadable.length && `${rep.unreadable.length} unreadable`,
+      rep.rejected.length && `${rep.rejected.length} rejected`,
+      rep.missing.length && `${rep.missing.length} not found`,
+      rep.gaps.length && `${rep.gaps.length} parse gaps`,
+      staleNotes().length && `${staleNotes().length} stale notes`,
+    ].filter(Boolean) as string[];
+  };
+  // Decisions in scope, for the progress bar: keep, revise and check facts in their own colors.
+  const tally = createMemo(() => {
+    const t = { keep: 0, revise: 0, check: 0 } as Record<Decision, number>;
+    for (const x of writing()) if (x.note?.decision) t[x.note.decision]++;
+    return t;
+  });
+  const pct = (n: number) => `${writing().length ? (100 * n) / writing().length : 0}%`;
+  // Counts keep room for their widest value (the unfiltered total), so a filter never moves a tab.
+  const digits = (n: number) => `${String(n).length}ch`;
+
   return (
     <div class="wr-wrap">
-    <div class="split wr" classList={{ "wr-open": narrowOpen() }}>
-      <section class="list-pane wr-list" ref={listEl}>
-        <div class="list-head wr-head">
-          <h2>Writing</h2>
-          <span class="wr-prog" title={`${done()} of ${writing().length} pieces of writing have a decision`}>
-            <span class="wr-bar">
-              <span style={{ width: `${writing().length ? (100 * done()) / writing().length : 0}%` }} />
-            </span>
-            <span class="num small">
-              {done()}/{writing().length} reviewed
-            </span>
-          </span>
-          <button class="btn btn-sm" classList={{ on: p("view") === "handoff" }} onClick={() => setParams({ view: p("view") === "handoff" ? undefined : "handoff" })}>
-            Handoff
-          </button>
-        </div>
-        <ScopeBar
-          mode={p("scope", "newest")}
-          from={p("from", v()?.newest ?? "")}
-          to={p("to", v()?.newest ?? "")}
-          paths={pathsText()}
-          setMode={(m) => setParams({ scope: m === "newest" ? undefined : m, sel: undefined, ...(m === "range" && !p("from") && v() ? { from: v()!.newest, to: v()!.newest } : {}) })}
-          setRange={(from, to) => setParams({ scope: "range", from, to, sel: undefined })}
-          setPaths={(t) => {
-            localStorage.setItem(PATHS_KEY, t);
-            setPathsText(t);
-            setParams({ scope: "paths", sel: undefined });
-          }}
-        />
-        <Show when={r()}>
-          {(rep) => (
-            <div class="wr-scope small">
-              <span>
-                <strong>{scopeLabel()}</strong> · {rep().postings} postings · {rep().withAnswers} with recorded answers · {rep().blocks} blocks
-                {rep().drafts ? ` · ${rep().drafts} drafts` : " · 0 drafts"}
+      <div class="split wr" classList={{ "wr-open": narrowOpen() }}>
+        <section class="list-pane wr-list">
+          <div class="wr-top">
+            <div class="wr-head">
+              <h2>Writing</h2>
+              <ScopePicker
+                label={scopeLabel()}
+                issues={issues()}
+                mode={p("scope", "newest")}
+                from={p("from", v()?.newest ?? "")}
+                to={p("to", v()?.newest ?? "")}
+                paths={pathsText()}
+                setMode={(m) => setParams({ scope: m === "newest" ? undefined : m, sel: undefined, ...(m === "range" && !p("from") && v() ? { from: v()!.newest, to: v()!.newest } : {}) })}
+                setRange={(from, to) => setParams({ scope: "range", from, to, sel: undefined })}
+                setPaths={(t) => {
+                  localStorage.setItem(PATHS_KEY, t);
+                  setPathsText(t);
+                  setParams({ scope: "paths", sel: undefined });
+                }}
+                openStale={() => setParams({ view: "stale" })}
+              >
+                <Show when={r()}>
+                  {(rep) => (
+                    <>
+                      <p class="wr-sc-stats small">
+                        {rep().postings} postings · {rep().withAnswers} with recorded answers · {rep().blocks} blocks · {rep().drafts} drafts
+                      </p>
+                      <Show when={issues().length}>
+                        <ul class="wr-issue-list small">
+                          <Show when={v()?.file.error}>
+                            <li class="bad">
+                              {v()!.file.path}: {v()!.file.error}. Saving is off until it is fixed.
+                            </li>
+                          </Show>
+                          <For each={rep().empty}>{(x) => <li>No answers: <A href={postingHref(x)}>{x}</A></li>}</For>
+                          <For each={rep().unreadable}>{(x) => <li class="bad">Unreadable: {x.path} ({x.error})</li>}</For>
+                          <For each={rep().rejected}>{(x) => <li class="bad">Rejected, not under postings/: {x}</li>}</For>
+                          <For each={rep().missing}>{(x) => <li class="bad">Not found: {x}</li>}</For>
+                          <For each={rep().gaps}>{(x) => <li>{x.path}: {x.issue}</li>}</For>
+                          <Show when={rep().undated}>
+                            <li>{rep().undated} blocks have no date. They stay in the list, marked "no date".</li>
+                          </Show>
+                        </ul>
+                      </Show>
+                    </>
+                  )}
+                </Show>
+              </ScopePicker>
+              <span class="wr-prog" title={`${done()} of ${writing().length} pieces of writing have a decision: ${tally().keep} keep, ${tally().revise} revise, ${tally().check} check facts`}>
+                <span class="wr-bar">
+                  <span class="wr-bar-keep" style={{ width: pct(tally().keep) }} />
+                  <span class="wr-bar-revise" style={{ width: pct(tally().revise) }} />
+                  <span class="wr-bar-check" style={{ width: pct(tally().check) }} />
+                </span>
+                <span class="num small" style={{ "min-width": `${String(writing().length).length * 2 + 1}ch` }}>
+                  {done()}/{writing().length}
+                </span>
               </span>
-              <Show when={rep().empty.length || rep().undated || rep().unreadable.length || rep().rejected.length || rep().missing.length || rep().gaps.length || staleNotes().length || v()?.file.error}>
-                <details class="wr-issues">
-                  <summary class="muted">
-                    {[
-                      rep().empty.length && `${rep().empty.length} empty`,
-                      rep().undated && `${rep().undated} undated`,
-                      rep().unreadable.length && `${rep().unreadable.length} unreadable`,
-                      rep().rejected.length && `${rep().rejected.length} rejected`,
-                      rep().missing.length && `${rep().missing.length} not found`,
-                      rep().gaps.length && `${rep().gaps.length} parse gaps`,
-                      staleNotes().length && `${staleNotes().length} stale notes`,
-                      v()?.file.error && "review file error",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </summary>
-                  <ul class="wr-issue-list">
-                    <Show when={v()?.file.error}>
-                      <li class="bad">
-                        {v()!.file.path}: {v()!.file.error}. Saving is off until it is fixed.
-                      </li>
-                    </Show>
-                    <For each={rep().empty}>{(x) => <li>No answers: <A href={postingHref(x)}>{x}</A></li>}</For>
-                    <For each={rep().unreadable}>{(x) => <li class="bad">Unreadable: {x.path} ({x.error})</li>}</For>
-                    <For each={rep().rejected}>{(x) => <li class="bad">Rejected, not under postings/: {x}</li>}</For>
-                    <For each={rep().missing}>{(x) => <li class="bad">Not found: {x}</li>}</For>
-                    <For each={rep().gaps}>{(x) => <li>{x.path}: {x.issue}</li>}</For>
-                    <Show when={rep().undated}>
-                      <li>{rep().undated} blocks have no date. They stay in the list, marked "no date".</li>
-                    </Show>
-                    <Show when={staleNotes().length}>
-                      <li>
-                        <button class="text-btn" onClick={() => setParams({ view: "stale" })}>
-                          {staleNotes().length} notes no longer match their block
+              <button class="btn btn-sm" classList={{ on: p("view") === "handoff" }} aria-pressed={p("view") === "handoff"} onClick={() => setParams({ view: p("view") === "handoff" ? undefined : "handoff" })}>
+                Handoff
+              </button>
+            </div>
+            <nav class="tabs wr-tabs" aria-label="Writing type">
+              <For each={TYPES}>
+                {([k, label]) => (
+                  <button class="tab" classList={{ on: type() === k }} aria-pressed={type() === k} onClick={() => setParams({ type: k === "writing" ? undefined : k })}>
+                    {label}{" "}
+                    <span class="count" style={{ "min-width": digits(count((x) => passType(x, k))) }}>
+                      {count((x) => passType(x, k) && passSec(x) && passDec(x) && passQ(x))}
+                    </span>
+                  </button>
+                )}
+              </For>
+            </nav>
+            <div class="wr-filters">
+              <input
+                ref={search}
+                class="filter-input"
+                placeholder="Search company, role, question"
+                aria-label="Search company, role, question"
+                value={q()}
+                onInput={(e) => setParams({ q: e.currentTarget.value || undefined }, { replace: true })}
+              />
+              <FilterMenu
+                dec={dec()}
+                sec={sec()}
+                group={group()}
+                total={rows().length}
+                decCount={(k) => count((x) => passType(x) && passSec(x) && passDec(x, k) && passQ(x))}
+                secCount={(k) => count((x) => passType(x) && passSec(x, k) && passDec(x) && passQ(x))}
+                set={(k, val, dflt) => setParams({ [k]: val === dflt ? undefined : val })}
+                clear={() => setParams({ sec: undefined, dec: undefined, group: undefined })}
+              />
+            </div>
+          </div>
+          <div class="wr-scroll" ref={listEl}>
+            <Show when={!view.error} fallback={<p class="pad error-text">{String(view.error?.message ?? view.error)}</p>}>
+              <Show when={v()} fallback={<p class="pad muted">Reading postings…</p>}>
+                <Show
+                  when={shown().length}
+                  fallback={
+                    <p class="pad muted">
+                      Nothing matches.{" "}
+                      <Show when={filtered()}>
+                        <button class="text-btn" onClick={reset}>
+                          Reset the filters
                         </button>
-                      </li>
-                    </Show>
+                      </Show>
+                    </p>
+                  }
+                >
+                  <ul class="rows wr-rows" aria-label="Answers">
+                    <For each={shown()}>
+                      {(row, i) => (
+                        <>
+                          <Show when={group() !== "none" && (i() === 0 || groupOf(shown()[i() - 1]) !== groupOf(row))}>
+                            <li class="wr-group" classList={{ quote: group() === "opening" && groupOf(row) !== OTHER }} role="presentation">
+                              <span>{groupLabel(groupOf(row)) || "(no text)"}</span>
+                              <span class="num muted">{groupSize().get(groupOf(row))}</span>
+                            </li>
+                          </Show>
+                          <li>
+                            <button
+                              id={`wr-${row.id}`}
+                              class={`row-btn wr-row${row.note?.decision ? ` wr-rail-${DEC_TONE[row.note.decision]}` : ""}`}
+                              classList={{ selected: selId() === row.id }}
+                              aria-current={selId() === row.id}
+                              onClick={() => openRow(row.id)}
+                            >
+                              <span class="wr-q">
+                                <Hit text={row.question} q={q()} />
+                              </span>
+                              <span class="wr-when num muted small">
+                                <Show when={p("pin") === row.id}>
+                                  <PinIcon />
+                                </Show>
+                                {row.date ? fmtDate(row.date) : "no date"}
+                              </span>
+                              <span class="muted small wr-meta">
+                                <Hit text={row.company} q={q()} /> · <Hit text={row.role} q={q()} />
+                              </span>
+                              <span class="wr-state small">
+                                <Show when={row.note?.decision} fallback={<Show when={row.stale.length}><span class="muted" title="An earlier note no longer matches this text">Stale note</span></Show>}>
+                                  {(d) => <span class={`wr-tone-${DEC_TONE[d()]}`}>{DEC_LABEL[d()]}</span>}
+                                </Show>
+                                <Show when={row.section === "drafts"}>
+                                  <span class="wr-tone-warn">Draft</span>
+                                </Show>
+                              </span>
+                              <span class="small wr-open-words">
+                                <Show when={row.included} fallback={<span class="faint">{KIND_LABEL[row.kind]} · text hidden</span>}>
+                                  {words(row.answer, 16)}…
+                                </Show>
+                              </span>
+                            </button>
+                          </li>
+                        </>
+                      )}
+                    </For>
                   </ul>
-                </details>
+                </Show>
+              </Show>
+            </Show>
+          </div>
+          <p class="wr-keys muted" title="Keyboard: j or k moves, 1 2 3 decides, ⌘Enter saves and moves on, n jumps to the next unreviewed answer, p pins, / searches">
+            <kbd>j</kbd> <kbd>k</kbd> move · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> decide · <kbd>⌘↵</kbd> save · <kbd>n</kbd> next open · <kbd>p</kbd> pin · <kbd>/</kbd> find
+          </p>
+        </section>
+        <section class="detail-pane wr-detail">
+          <Show when={p("view") === "handoff"}>
+            <Handoff rows={rows()} />
+          </Show>
+          <Show when={p("view") === "stale"}>
+            <StaleNotes notes={staleNotes()} onClose={() => setParams({ view: undefined })} />
+          </Show>
+          <Show when={!p("view") && sel()} fallback={<Show when={!p("view") && v()}><p class="muted wr-pick-one">Pick an answer on the left.</p></Show>}>
+            <div class="wr-detail-in" classList={{ two: !!pin() && pin()!.id !== sel()!.id }}>
+              <div class="wr-compare">
+                <Show when={pin() && pin()!.id !== sel()!.id}>
+                  <Piece row={pin()!} ids={claimIds()} pinned onPin={() => setParams({ pin: undefined })} />
+                </Show>
+                <Piece row={sel()!} ids={claimIds()} pinned={p("pin") === sel()!.id} onPin={togglePin} onBack={back} />
+              </div>
+              <Show when={sel()!.id} keyed>
+                {(_id) => (
+                  <ReviewForm
+                    row={sel()!}
+                    disabled={!!v()?.file.error}
+                    register={(f) => setDecide(() => f)}
+                    onSaved={(note, hash, next) => {
+                      putNote(sel()!, note, hash);
+                      if (next) nextOpen();
+                    }}
+                    onConflict={() => refetch()}
+                  />
+                )}
               </Show>
             </div>
-          )}
+          </Show>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+const Caret = () => (
+  <svg class="wr-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+    <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>
+);
+
+const PinIcon = () => (
+  <svg class="wr-pin-icon" width="11" height="11" viewBox="0 0 16 16" aria-label="Pinned" fill="currentColor">
+    <path d="M9.8 1.2a1 1 0 0 1 1.4 0l3.6 3.6a1 1 0 0 1 0 1.4l-1.3 1.3a1 1 0 0 1-1 .25L10.6 9.6l.2 2.6a1 1 0 0 1-.3.8l-.6.6a1 1 0 0 1-1.4 0L6 11.1l-3.6 3.6H1.3v-1.1L4.9 10 2.4 7.5a1 1 0 0 1 0-1.4l.6-.6a1 1 0 0 1 .8-.3l2.6.2L8.3 3.5a1 1 0 0 1 .25-1z" />
+  </svg>
+);
+
+// Review, section and grouping behind one fixed-size button that names what is on (the Companies pattern).
+type FacetKey = "dec" | "sec" | "group";
+function FilterMenu(props: {
+  dec: string;
+  sec: string;
+  group: string;
+  total: number;
+  decCount: (k: string) => number;
+  secCount: (k: string) => number;
+  set: (k: FacetKey, v: string, dflt: string) => void;
+  clear: () => void;
+}) {
+  const [open, setOpen] = createSignal(false);
+  let root!: HTMLDivElement;
+  let button!: HTMLButtonElement;
+  const SECS = [
+    ["all", "All"],
+    ["answers", "Recorded"],
+    ["drafts", "Drafts"],
+  ] as const;
+  const GROUPS = [
+    ["none", "None"],
+    ["question", "Similar questions"],
+    ["opening", "Same opening"],
+  ] as const;
+  const active = () =>
+    [
+      props.dec !== "any" && DECS.find(([k]) => k === props.dec)?.[1],
+      props.sec !== "all" && SECS.find(([k]) => k === props.sec)?.[1],
+      props.group !== "none" && `By ${GROUPS.find(([k]) => k === props.group)?.[1].toLowerCase()}`,
+    ].filter(Boolean) as string[];
+  const w = () => `${String(props.total).length}ch`;
+  const Opt = (o: { on: boolean; label: string; n?: number; onClick: () => void }) => (
+    <button type="button" class="cos-opt" classList={{ on: o.on, zero: o.n === 0 }} aria-pressed={o.on} onClick={o.onClick}>
+      <span class="cos-opt-label">{o.label}</span>
+      <Show when={o.n !== undefined}>
+        <span class="cos-n num" style={{ "min-width": w() }}>
+          {o.n}
+        </span>
+      </Show>
+    </button>
+  );
+  return (
+    <div class="wr-filter" ref={root}>
+      <div class="cos-trigger" classList={{ on: !!active().length }}>
+        <button ref={button} type="button" class="cos-trigger-main" aria-haspopup="dialog" aria-expanded={open()} onClick={() => setOpen(!open())}>
+          <span class="cos-trigger-label">Filter</span>
+          <span class="cos-trigger-names">{active().join(", ") || "review, section, group"}</span>
+          <Caret />
+        </button>
+        <button type="button" class="cos-trigger-x" aria-label="Clear review, section and grouping" onClick={() => (props.clear(), button.focus())}>
+          ×
+        </button>
+      </div>
+      <Show when={open()}>
+        <Popover class="wr-pop" role="dialog" aria-label="Filter" anchor={root} trigger={root} onClose={(why) => (setOpen(false), why === "esc" && button.focus())}>
+          <div class="cos-pop-facets">
+            <span class="cos-pop-label">Review</span>
+            <span class="cos-choices" role="group" aria-label="Review">
+              <For each={DECS}>{([k, label]) => <Opt on={props.dec === k} label={label} n={k === "any" ? undefined : props.decCount(k)} onClick={() => props.set("dec", k, "any")} />}</For>
+            </span>
+            <span class="cos-pop-label">Section</span>
+            <span class="cos-choices" role="group" aria-label="Section">
+              <For each={SECS}>{([k, label]) => <Opt on={props.sec === k} label={label} n={k === "all" ? undefined : props.secCount(k)} onClick={() => props.set("sec", k, "all")} />}</For>
+            </span>
+            <span class="cos-pop-label">Group</span>
+            <span class="cos-choices" role="group" aria-label="Group">
+              <For each={GROUPS}>{([k, label]) => <Opt on={props.group === k} label={label} onClick={() => props.set("group", k, "none")} />}</For>
+            </span>
+          </div>
+        </Popover>
+      </Show>
+    </div>
+  );
+}
+
+// The scope (newest date, a date range, or a list of paths) and its problems, behind one button in the head.
+function ScopePicker(props: {
+  label: string;
+  issues: string[];
+  mode: string;
+  from: string;
+  to: string;
+  paths: string;
+  setMode: (m: string) => void;
+  setRange: (f: string, t: string) => void;
+  setPaths: (t: string) => void;
+  openStale: () => void;
+  children: JSX.Element;
+}) {
+  const [open, setOpen] = createSignal(false);
+  const [draft, setDraft] = createSignal(props.paths);
+  createEffect(on(() => props.paths, (t) => setDraft(t)));
+  let root!: HTMLDivElement;
+  let button!: HTMLButtonElement;
+  return (
+    <div class="wr-scope" ref={root}>
+      <button ref={button} type="button" class="wr-scope-btn" aria-haspopup="dialog" aria-expanded={open()} title={[props.label, ...props.issues].join(" · ")} onClick={() => setOpen(!open())}>
+        <span class="wr-scope-label">{props.label || "Scope"}</span>
+        <Show when={props.issues.length}>
+          <span class="wr-scope-warn">{props.issues.length}</span>
         </Show>
-        <div class="wr-filters">
-          <input
-            ref={search}
-            class="filter-input"
-            placeholder="Search company, role, question  /"
-            value={q()}
-            onInput={(e) => setParams({ q: e.currentTarget.value || undefined }, { replace: true })}
-          />
-          <div class="seg-group" role="group" aria-label="Writing type">
-            <For each={TYPES}>
+        <Caret />
+      </button>
+      <Show when={open()}>
+        <Popover class="wr-pop wr-scope-pop" role="dialog" aria-label="Scope" anchor={root} trigger={root} onClose={(why) => (setOpen(false), why === "esc" && button.focus())}>
+          <div class="seg-group" role="group" aria-label="Scope">
+            <For each={[["newest", "Newest date"], ["range", "Date range"], ["paths", "Path list"]] as const}>
               {([k, label]) => (
-                <button class="seg" classList={{ on: type() === k }} aria-pressed={type() === k} onClick={() => setParams({ type: k === "writing" ? undefined : k })}>
-                  {label} <span class="num muted">{count((x) => passType(x, k) && passSec(x) && passDec(x) && passQ(x))}</span>
+                <button class="seg" classList={{ on: props.mode === k }} aria-pressed={props.mode === k} onClick={() => props.setMode(k)}>
+                  {label}
                 </button>
               )}
             </For>
           </div>
-          <div class="wr-filter-line">
-            <div class="seg-group" role="group" aria-label="Decision">
-              <For each={DECS}>
-                {([k, label]) => (
-                  <button class="seg" classList={{ on: dec() === k }} aria-pressed={dec() === k} onClick={() => setParams({ dec: k === "any" ? undefined : k })}>
-                    {label} <Show when={k !== "any"}><span class="num muted">{count((x) => passType(x) && passSec(x) && passDec(x, k) && passQ(x))}</span></Show>
-                  </button>
-                )}
-              </For>
-            </div>
-            <select class="select small" aria-label="Section" value={sec()} onChange={(e) => setParams({ sec: e.currentTarget.value === "all" ? undefined : e.currentTarget.value })}>
-              <option value="all">All sections</option>
-              <option value="answers">Recorded {count((x) => passType(x) && passSec(x, "answers") && passDec(x) && passQ(x))}</option>
-              <option value="drafts">Drafts {count((x) => passType(x) && passSec(x, "drafts") && passDec(x) && passQ(x))}</option>
-            </select>
-            <select class="select small" aria-label="Group" value={group()} onChange={(e) => setParams({ group: e.currentTarget.value === "none" ? undefined : e.currentTarget.value })}>
-              <option value="none">No grouping</option>
-              <option value="question">Similar questions</option>
-              <option value="opening">Same opening</option>
-            </select>
-            <Show when={filtered()}>
-              <button class="text-btn small" onClick={reset}>
-                Reset
-              </button>
-            </Show>
-          </div>
-        </div>
-        <Show when={!view.error} fallback={<p class="pad error-text">{String(view.error?.message ?? view.error)}</p>}>
-          <Show when={v()} fallback={<p class="pad muted">Reading postings…</p>}>
-            <Show when={shown().length} fallback={<p class="pad muted">Nothing matches. {filtered() ? "Reset the filters to see the whole scope." : ""}</p>}>
-              <ul class="rows wr-rows" aria-label="Answers">
-                <For each={shown()}>
-                  {(row, i) => (
-                    <>
-                      <Show when={group() !== "none" && (i() === 0 || groupOf(shown()[i() - 1]) !== groupOf(row))}>
-                        <li class="wr-group" classList={{ quote: group() === "opening" && groupOf(row) !== OTHER }} role="presentation">
-                          <span>{groupLabel(groupOf(row)) || "(no text)"}</span>
-                          <span class="num muted">{groupSize().get(groupOf(row))}</span>
-                        </li>
-                      </Show>
-                      <li>
-                        <button id={`wr-${row.id}`} class="row-btn wr-row" classList={{ selected: selId() === row.id, pinned: p("pin") === row.id }} aria-current={selId() === row.id} onClick={() => openRow(row.id)}>
-                          <span class="row-main">
-                            <span class="wr-q">
-                              <Hit text={row.question} q={q()} />
-                            </span>
-                            <span class="muted small wr-meta">
-                              <Hit text={row.company} q={q()} /> · <Hit text={row.role} q={q()} />
-                            </span>
-                            <span class="small wr-open-words">
-                              <Show when={row.included} fallback={<span class="faint">{KIND_LABEL[row.kind]} · text hidden</span>}>
-                                {words(row.answer, 14)}…
-                              </Show>
-                            </span>
-                          </span>
-                          <span class="wr-side">
-                            <Show when={row.note?.decision} fallback={<Show when={row.stale.length}><span class="mini" title="An earlier note no longer matches this text">stale note</span></Show>}>
-                              {(d) => <span class={`mini mini-${DEC_TONE[d()]}`}>{DEC_LABEL[d()]}</span>}
-                            </Show>
-                            <span class="num muted small">{row.date ? fmtDate(row.date) : "no date"}</span>
-                            <span class="mini" classList={{ "mini-warn": row.section === "drafts" }}>
-                              {row.section === "drafts" ? "Draft" : "Recorded"}
-                            </span>
-                          </span>
-                        </button>
-                      </li>
-                    </>
-                  )}
-                </For>
-              </ul>
-            </Show>
+          <Show when={props.mode === "range"}>
+            <span class="wr-range">
+              <input class="input" type="date" aria-label="From" value={props.from} onChange={(e) => props.setRange(e.currentTarget.value, props.to < e.currentTarget.value ? e.currentTarget.value : props.to)} />
+              <span class="muted">to</span>
+              <input class="input" type="date" aria-label="To" value={props.to} onChange={(e) => props.setRange(props.from > e.currentTarget.value ? e.currentTarget.value : props.from, e.currentTarget.value)} />
+            </span>
           </Show>
-        </Show>
-        <p class="wr-keys muted small">j/k move · 1 2 3 decide · ⌘↵ save and next · n next unreviewed · p pin · / search</p>
-      </section>
-      <section class="detail-pane wr-detail">
-        <Show when={p("view") === "handoff"}>
-          <Handoff rows={rows()} />
-        </Show>
-        <Show when={p("view") === "stale"}>
-          <StaleNotes notes={staleNotes()} onClose={() => setParams({ view: undefined })} />
-        </Show>
-        <Show when={!p("view") && sel()} fallback={<Show when={!p("view") && v()}><p class="muted">Pick an answer on the left.</p></Show>}>
-          <div class="wr-detail-in">
-            <div class="wr-back">
-              <button class="btn btn-sm" onClick={back}>
-                ← List
+          <Show when={props.mode === "paths"}>
+            <form
+              class="wr-paths"
+              onSubmit={(e) => {
+                e.preventDefault();
+                props.setPaths(draft());
+              }}
+            >
+              <textarea class="input" rows="3" placeholder="postings/acme/engineer.md, one per line" value={draft()} onInput={(e) => setDraft(e.currentTarget.value)} />
+              <button class="btn btn-sm" type="submit">
+                Use these paths
               </button>
-            </div>
-            <div class="wr-compare" classList={{ two: !!pin() && pin()!.id !== sel()!.id }}>
-              <Show when={pin() && pin()!.id !== sel()!.id}>
-                <Piece row={pin()!} ids={claimIds()} pinned onPin={() => setParams({ pin: undefined })} />
-              </Show>
-              <Piece row={sel()!} ids={claimIds()} pinned={p("pin") === sel()!.id} onPin={togglePin} />
-            </div>
-            <Show when={sel()!.id} keyed>
-              {(_id) => (
-                <ReviewForm
-                  row={sel()!}
-                  disabled={!!v()?.file.error}
-                  register={(f) => setDecide(() => f)}
-                  onSaved={(note, hash, next) => {
-                    putNote(sel()!, note, hash);
-                    if (next) nextOpen();
-                  }}
-                  onConflict={() => refetch()}
-                />
-              )}
-            </Show>
-          </div>
-        </Show>
-      </section>
-    </div>
-    </div>
-  );
-}
-
-function ScopeBar(props: { mode: string; from: string; to: string; paths: string; setMode: (m: string) => void; setRange: (f: string, t: string) => void; setPaths: (t: string) => void }) {
-  const [draft, setDraft] = createSignal(props.paths);
-  createEffect(on(() => props.paths, (t) => setDraft(t)));
-  return (
-    <div class="wr-scopebar">
-      <div class="seg-group" role="group" aria-label="Scope">
-        <For each={[["newest", "Newest date"], ["range", "Date range"], ["paths", "Path list"]] as const}>
-          {([k, label]) => (
-            <button class="seg" classList={{ on: props.mode === k }} aria-pressed={props.mode === k} onClick={() => props.setMode(k)}>
-              {label}
+            </form>
+          </Show>
+          {props.children}
+          <Show when={props.issues.some((x) => x.endsWith("stale notes"))}>
+            <button class="text-btn" onClick={() => (setOpen(false), props.openStale())}>
+              Show the notes that no longer match their block
             </button>
-          )}
-        </For>
-      </div>
-      <Show when={props.mode === "range"}>
-        <span class="wr-range">
-          <input class="input" type="date" aria-label="From" value={props.from} onChange={(e) => props.setRange(e.currentTarget.value, props.to < e.currentTarget.value ? e.currentTarget.value : props.to)} />
-          <span class="muted">to</span>
-          <input class="input" type="date" aria-label="To" value={props.to} onChange={(e) => props.setRange(props.from > e.currentTarget.value ? e.currentTarget.value : props.from, e.currentTarget.value)} />
-        </span>
-      </Show>
-      <Show when={props.mode === "paths"}>
-        <form
-          class="wr-paths"
-          onSubmit={(e) => {
-            e.preventDefault();
-            props.setPaths(draft());
-          }}
-        >
-          <textarea class="input" rows="3" placeholder="postings/acme/engineer.md, one per line" value={draft()} onInput={(e) => setDraft(e.currentTarget.value)} />
-          <button class="btn btn-sm" type="submit">
-            Use these paths
-          </button>
-        </form>
+          </Show>
+        </Popover>
       </Show>
     </div>
   );
 }
 
-// One answer in full: the question stays above the text, then the source with its claim links.
-function Piece(props: { row: Row; ids: Set<string>; pinned: boolean; onPin: () => void }) {
+// One answer in full: a sticky head with the question, its facts and actions; the text; then kind and source on one line.
+function Piece(props: { row: Row; ids: Set<string>; pinned: boolean; onPin: () => void; onBack?: () => void }) {
   const [reveal, setReveal] = createSignal(false);
   createEffect(on(() => props.row.id, () => setReveal(false)));
   const r = () => props.row;
   const refs = () => [...new Set(r().source.match(IDS) ?? [])];
+  // The head clamps a long question to three lines; when it is cut, the body shows it in full.
+  const [cut, setCut] = createSignal(false);
+  let qEl!: HTMLHeadingElement;
+  onMount(() => {
+    const check = () => setCut(qEl.scrollHeight > qEl.clientHeight + 1);
+    const ro = new ResizeObserver(check);
+    ro.observe(qEl);
+    createEffect(on(() => r().question, () => queueMicrotask(check)));
+    onCleanup(() => ro.disconnect());
+  });
+  // Show the raw source only when it says more than its claim IDs.
+  const extra = () => /\p{L}{2,}/u.test(r().source.replace(IDS, ""));
+  const facts = () =>
+    [
+      r().company,
+      r().role,
+      r().date ? fmtDate(r().date) : "no date",
+      `${r().section === "drafts" ? "Draft" : "Answer"} #${r().n}`,
+      r().applied ? `applied ${fmtDate(r().applied)}` : "no applied date",
+      r().status && r().status !== "applied" && r().status,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   return (
     <article class="wr-piece" classList={{ pinned: props.pinned }}>
       <header class="wr-piece-head">
-        <div class="wr-piece-top">
-          <h3 class="wr-question">{r().question}</h3>
-          <span class="wr-piece-acts">
-            <button class="btn btn-sm" classList={{ on: props.pinned }} onClick={props.onPin} title="Pin this answer to compare others with it (p)">
-              {props.pinned ? "Unpin" : "Pin"}
-            </button>
-            <A class="btn btn-sm" href={postingHref(r().path)}>
-              Posting
-            </A>
-          </span>
-        </div>
-        <p class="muted small wr-facts">
-          {[r().company, r().role, r().date ? fmtDate(r().date) : "no date", `${r().section === "drafts" ? "Answer drafts" : "Application answers"} #${r().n}`, r().applied ? `applied ${fmtDate(r().applied)}` : "no applied date", r().status && `status ${r().status}`]
-            .filter(Boolean)
-            .join(" · ")}
+        <Show when={props.onBack}>
+          <button class="btn btn-sm wr-back" onClick={props.onBack}>
+            ← List
+          </button>
+        </Show>
+        <h3 class="wr-question" ref={qEl}>
+          {r().question}
+        </h3>
+        <span class="wr-piece-acts">
+          <button class="btn btn-sm" classList={{ on: props.pinned }} aria-pressed={props.pinned} onClick={props.onPin} title="Pin this answer to compare others with it (p)">
+            {props.pinned ? "Unpin" : "Pin"}
+          </button>
+          <A class="btn btn-sm" href={postingHref(r().path)}>
+            Posting
+          </A>
+        </span>
+        <p class="muted small wr-facts" title={facts()}>
+          {facts()}
         </p>
       </header>
+      <Show when={cut()}>
+        <p class="wr-qfull">{r().question}</p>
+      </Show>
       <Show
         when={r().included || reveal()}
         fallback={
@@ -543,26 +712,26 @@ function Piece(props: { row: Row; ids: Set<string>; pinned: boolean; onPin: () =
       >
         <div class="wr-text">{r().answer || <span class="muted">(no text)</span>}</div>
       </Show>
-      <div class="wr-source small">
-        <span class="eyebrow inline">Source</span>
-        <Show when={r().source} fallback={<span class="muted">none recorded</span>}>
-          <span class="wr-raw">{r().source}</span>
-          <Show when={refs().length}>
-            <span class="wr-refs">
-              <For each={refs()}>
-                {(id) => (
-                  <Show when={props.ids.has(id)} fallback={<span class="mini mini-warn" title="No claim or answer has this ID">{id} · unresolved</span>}>
-                    <ClaimRef id={id} />
-                  </Show>
-                )}
-              </For>
-            </span>
+      <p class="wr-src small muted">
+        <span>
+          {KIND_LABEL[r().kind]} · {r().why}
+          <Show when={r().note?.include}> · set by hand to {r().note!.include === "yes" ? "writing" : "routine"}</Show>
+        </span>
+        <span class="wr-src-refs">
+          Source
+          <Show when={r().source} fallback={<span> none recorded</span>}>
+            <For each={refs()}>
+              {(id) => (
+                <Show when={props.ids.has(id)} fallback={<span class="wr-tone-warn" title="No claim or answer has this ID">{id} unresolved</span>}>
+                  <ClaimRef id={id} />
+                </Show>
+              )}
+            </For>
+            <Show when={extra() || !refs().length}>
+              <span class="wr-raw">{r().source}</span>
+            </Show>
           </Show>
-        </Show>
-      </div>
-      <p class="muted small wr-kind">
-        {KIND_LABEL[r().kind]} · {r().why}
-        <Show when={r().note?.include}> · set by hand to {r().note!.include === "yes" ? "writing" : "routine"}</Show>
+        </span>
       </p>
     </article>
   );
@@ -597,6 +766,8 @@ function ReviewForm(props: { row: Row; disabled: boolean; register: (f: (d: Deci
     }
   };
   const routine = () => !PROSE.includes(props.row.kind);
+  const status = () =>
+    state() === "saving" ? "Saving…" : state() === "error" ? "Not saved" : state() === "saved" && !dirty() ? (n() ? "Saved" : "Cleared") : dirty() ? "Unsaved changes" : n()?.saved ? `Saved ${fmtDate(n()!.saved)}` : "Not reviewed";
   return (
     <form
       class="wr-form"
@@ -611,32 +782,30 @@ function ReviewForm(props: { row: Row; disabled: boolean; register: (f: (d: Deci
         }
       }}
     >
-      <div class="wr-form-head">
-        <h3 class="eyebrow">Your review</h3>
-        <span class="small" classList={{ "error-text": state() === "error", muted: state() !== "error" }} role="status">
-          {state() === "saving" ? "Saving…" : state() === "error" ? "Not saved" : state() === "saved" && !dirty() ? (n() ? "Saved" : "Cleared") : dirty() ? "Unsaved changes" : n()?.saved ? `Saved ${fmtDate(n()!.saved)}` : "Not reviewed"}
+      <div class="wr-form-bar">
+        <div class="seg-group wr-decide" role="group" aria-label="Decision">
+          <For each={["keep", "revise", "check"] as Decision[]}>
+            {(d, i) => (
+              <button type="button" class={`seg wr-d-${DEC_TONE[d]}`} classList={{ on: decision() === d }} aria-pressed={decision() === d} onClick={() => setDecision(decision() === d ? undefined : d)}>
+                <kbd>{i() + 1}</kbd> {DEC_LABEL[d]}
+              </button>
+            )}
+          </For>
+        </div>
+        <span class="wr-status small" classList={{ "error-text": state() === "error", muted: state() !== "error", dirty: dirty() && state() !== "saving" }} role="status">
+          {status()}
         </span>
       </div>
-      <div class="seg-group wr-decide" role="group" aria-label="Decision">
-        <For each={["keep", "revise", "check"] as Decision[]}>
-          {(d, i) => (
-            <button type="button" class={`seg wr-d-${DEC_TONE[d]}`} classList={{ on: decision() === d }} aria-pressed={decision() === d} onClick={() => setDecision(decision() === d ? undefined : d)}>
-              <span class="num muted">{i() + 1}</span> {DEC_LABEL[d]}
-            </button>
-          )}
-        </For>
+      <div class="wr-fields">
+        <label class="wr-field">
+          <span class="wr-field-label">Reason</span>
+          <textarea class="input" rows="2" placeholder="Quote the smallest passage, then say what is wrong or worth keeping" value={reason()} onInput={(e) => setReason(e.currentTarget.value)} />
+        </label>
+        <label class="wr-field">
+          <span class="wr-field-label">Proposed wording</span>
+          <textarea class="input" rows="2" placeholder="Wording for next time, from the same evidence" value={proposed()} onInput={(e) => setProposed(e.currentTarget.value)} />
+        </label>
       </div>
-      <label class="wr-field">
-        <span class="eyebrow inline">Reason</span>
-        <textarea class="input" rows="2" placeholder="Quote the smallest passage, then say what is wrong or worth keeping" value={reason()} onInput={(e) => setReason(e.currentTarget.value)} />
-      </label>
-      <label class="wr-field">
-        <span class="eyebrow inline">Proposed wording</span>
-        <textarea class="input" rows="3" placeholder="Wording for next time, from the same evidence" value={proposed()} onInput={(e) => setProposed(e.currentTarget.value)} />
-      </label>
-      <Show when={err()}>
-        <p class="error-text small">{err()}</p>
-      </Show>
       <Show when={conflict()}>
         <div class="wr-conflict small">
           <strong>Saved elsewhere:</strong>{" "}
@@ -662,37 +831,38 @@ function ReviewForm(props: { row: Row; disabled: boolean; register: (f: (d: Deci
           </span>
         </div>
       </Show>
+      <Show when={err() && !conflict()}>
+        <p class="error-text small wr-err">{err()}</p>
+      </Show>
       <div class="wr-form-acts">
-        <button class="btn primary" type="submit" disabled={props.disabled || state() === "saving"}>
-          Save and next
-        </button>
-        <button class="btn" type="button" disabled={props.disabled || state() === "saving" || !dirty()} onClick={() => save(false)}>
-          Save
-        </button>
-        <Show when={n()}>
-          <button
-            class="btn"
-            type="button"
-            disabled={props.disabled || state() === "saving"}
-            onClick={() => {
-              setDecision(undefined);
-              setReason("");
-              setProposed("");
-              save(false, { decision: null });
-            }}
-          >
-            Clear
-          </button>
-        </Show>
-        <span class="grow" />
         <button
-          class="text-btn small"
+          class="text-btn small wr-reclass"
           type="button"
           disabled={props.disabled}
           title="Fix a wrong classification; saved with your notes, not in the posting"
           onClick={() => save(false, { include: props.row.note?.include ? null : routine() ? "yes" : "no" })}
         >
-          {props.row.note?.include ? "Undo classification change" : routine() ? "Count as writing" : "Count as routine"}
+          {props.row.note?.include ? "Undo reclassify" : routine() ? "Count as writing" : "Count as routine"}
+        </button>
+        <span class="grow" />
+        <button
+          class="btn btn-sm"
+          type="button"
+          disabled={props.disabled || state() === "saving" || !n()}
+          onClick={() => {
+            setDecision(undefined);
+            setReason("");
+            setProposed("");
+            save(false, { decision: null });
+          }}
+        >
+          Clear
+        </button>
+        <button class="btn btn-sm" type="button" disabled={props.disabled || state() === "saving" || !dirty()} onClick={() => save(false)}>
+          Save
+        </button>
+        <button class="btn btn-sm primary" type="submit" disabled={props.disabled || state() === "saving"}>
+          Save and next
         </button>
       </div>
     </form>

@@ -9,6 +9,7 @@ import { Dot, Empty, Hit, Logo } from "../../components/ui.tsx";
 import { FIT_ORDER, ofKind, statusOf } from "../../lib/client.ts";
 import { reachFirst } from "../../lib/rank.ts";
 import type { Item, Reach } from "../../lib/types.ts";
+import "../../components/filters.css";
 import "../../components/companies.css";
 
 // Where the user stands with a company, from its postings. The first that applies wins.
