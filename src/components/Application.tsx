@@ -378,7 +378,7 @@ function AnswersBlock(props: { answers: AppAnswer[]; draft?: boolean }) {
             <li>
               <details open={props.draft}>
                 <summary>
-                  <span class="ap-q">{a.question}</span>
+                  <span class="ap-q" title={a.question}>{a.question}</span>
                   <span class="ap-a muted">{a.answer.replace(/\s+/g, " ")}</span>
                   <span class="num muted small">{fmtDate(a.date)}</span>
                 </summary>

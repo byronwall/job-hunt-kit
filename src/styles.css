@@ -6035,6 +6035,15 @@ tr.row-link :is(button, .btn) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Open row: the full question wraps over the preview's column; the full answer shows below. */
+.ap-qa details[open] > summary .ap-q {
+  grid-column: 1 / 3;
+  max-width: none;
+  white-space: normal;
+}
+.ap-qa details[open] > summary .ap-a {
+  display: none;
+}
 .ap-full {
   display: grid;
   justify-items: start;
