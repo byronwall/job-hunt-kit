@@ -299,6 +299,7 @@ export default function Writing() {
   const covers = () => {
     const s = v()!.scope;
     if (s.mode === "paths") return "Only the listed postings are shown";
+    if (s.mode === "date" && !s.to) return "Nothing with a date yet.";
     if (s.mode === "date") return `Only ${s.from === s.to ? fmtDate(s.from) : "this range"} is shown.`;
     return "Every date is shown";
   };
@@ -438,7 +439,7 @@ export default function Writing() {
                       {covers()}
                       <Show when={d().scope.mode === "date"}>
                         {" "}
-                        <b>{others().filter(passAll).length} more</b> on other dates
+                        <b>{others().filter(passAll).length} more</b> {d().newest ? "on other dates" : "without one"}
                       </Show>
                       <Show when={d().scope.mode === "all" && span()}>
                         , <b>{span()}</b>
