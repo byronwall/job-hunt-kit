@@ -1,6 +1,6 @@
 // jh: check, search, and export the Markdown store. Run with `pnpm jh <command>`.
 import { execSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { stringify } from "yaml";
 import { cachedJobs, feedKey, fetchPosting, hasSoftwareRole, loadFeeds, loadFeedState, noteFeed, normalize, probe, pullFeed, pullPlan, BUDGET, MAX_GAP, saveFeeds, saveFeedState, workdayFeed, type Feed, type FeedState, type Job } from "../src/lib/feeds.ts";
@@ -1349,16 +1349,18 @@ function length() {
     const meta = postings.find((d) => d.path === p)!.meta;
     // One job saved under two company slugs. Inside one company, a shared URL is a careers page that lists many jobs.
     const job = (u: unknown) => String(u ?? "").replace(/#.*$/, "").replace(/\/+$/, "").toLowerCase();
-    const twins = postings.filter((d) => dirname(d.path) !== dirname(p) && job(meta.url) && job(d.meta.url) === job(meta.url)).map((d) => d.path);
-    if (!had && (meta.applied || SENT.includes(String(meta.status)))) throw new Error(`${p} is already applied; a draw comes before the resume`);
-    const d = had ?? drawLength(p, today(), twins);
+    const twins = postings.filter((d) => dirname(d.path) !== dirname(p) && job(meta.url) && job(d.meta.url) === job(meta.url));
+    const sent = postings.filter((d) => d.path === p).concat(twins).find((d) => d.meta.applied || SENT.includes(String(d.meta.status)));
+    if (!had && sent) throw new Error(`${sent.path === p ? p : `${p} is the same job as ${sent.path}, which`} is already applied; a draw comes before the resume`);
+    const d = had ?? drawLength(p, today(), twins.map((d) => d.path));
     return console.log(`pages: ${d.pages}  (${had ? `drawn ${d.drawn}` : `drawn now, saved in ${DRAWS}`}; final for this posting)`);
   }
   const docs = loadDocs(["postings"]);
   const rows = lengthRows([...docs, ...loadDocs(["resumes"])], loadDraws(), today());
   if (has("csv")) {
     const out = flag("csv") || "tmp/resume-length.csv";
-    if (resolve(ROOT, out) === resolve(ROOT, DRAWS)) throw new Error(`${DRAWS} holds the draws. Export to another path.`);
+    const inode = (f: string) => (existsSync(resolve(ROOT, f)) ? statSync(resolve(ROOT, f)).ino : f);
+    if (inode(out) === inode(DRAWS) || resolve(ROOT, out) === resolve(ROOT, DRAWS)) throw new Error(`${DRAWS} holds the draws. Export to another path.`);
     const cols: [string, (r: Row) => string | number][] = [
       ["posting", (r) => r.posting], ["company", (r) => r.company], ["via", (r) => r.via], ["drawn", (r) => r.drawn],
       ["block", (r) => r.block + 1], ["pages_drawn", (r) => r.pages], ["generic", (r) => Number(r.generic)], ["pages_sent", (r) => r.sentPages || ""], ["applied", (r) => r.applied], ["status", (r) => r.status],
