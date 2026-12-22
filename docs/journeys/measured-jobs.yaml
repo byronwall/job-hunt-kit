@@ -1,0 +1,315 @@
+# 3 jobs in Job Hunt kit, walked by agents that saw only the screen. Read measured-jobs.md first.
+# Schema and rules: https://github.com/byronwall/srcly/blob/main/docs/journeys/README.md
+map: measured-jobs
+title: Job Hunt kit jobs, measured
+subtitle: Jobs that agents tried in the running app, with the odds given before they tried
+modalities:
+  - click
+verbs:
+  - Click
+  - Type
+  - Read
+  - Pick
+context: 'Data: the fictional example search. Window: 1280 by 800. Each p was written from the code before the app
+  was opened and has not been changed to fit the runs. Each scenario''s note says what six agent runs did. The table
+  and the fixes are in measured-jobs.md.'
+surfaces:
+  sidebar:
+    title: Sidebar
+    group: shell
+    global: true
+    controls:
+      - Search
+      - Pipeline
+      - Postings
+      - Companies
+      - Claims
+      - Resumes
+      - Research
+      - Writing
+      - Stats
+      - Audits
+    note: Search does not index a claim's ID, so a search for ACME-03 lists what cites the claim, not the claim.
+    files:
+      - src/components/Shell.tsx
+      - src/components/SearchBox.tsx
+      - src/lib/search.ts
+  postings:
+    title: Postings list
+    group: desk
+    controls:
+      - New
+      - Shortlist
+      - In process
+      - Closed
+      - All
+      - fit toggles
+      - Filter postings
+      - column headers that sort
+    note: Poor fits are off by default on every tab, and no line says so.
+    files:
+      - src/routes/postings/index.tsx
+      - src/lib/rank.ts
+      - src/lib/fit-score.ts
+  posting:
+    title: Posting pane
+    group: detail
+    part_of: postings
+    controls:
+      - Shortlist
+      - Drop
+      - section links
+      - why it fits
+      - fit breakdown
+      - Requirements
+    files:
+      - src/components/DocPane.tsx
+      - src/components/PostingPane.tsx
+      - src/components/FitBreakdown.tsx
+      - src/components/Triage.tsx
+  apply_form:
+    title: Application block and form
+    group: detail
+    part_of: postings
+    controls:
+      - Mark applied…
+      - stage menu
+      - Date
+      - Resume sent
+      - Note
+      - Save
+    files:
+      - src/components/Application.tsx
+      - src/components/Triage.tsx
+  resumes:
+    title: Resumes list and pane
+    group: desk
+    controls:
+      - Resumes
+      - Reviews
+      - a resume row
+    note: Claim codes at the end of each resume line are plain text, not links.
+    files:
+      - src/routes/resumes/index.tsx
+      - src/components/ResumePane.tsx
+  claims:
+    title: Claims
+    group: desk
+    controls:
+      - All claims
+      - Filter claims
+      - Open questions
+      - Drafts
+      - a claim row
+    files:
+      - src/routes/claims.tsx
+  claim:
+    title: Claim pane
+    group: detail
+    part_of: claims
+    controls:
+      - Basis
+      - Limits
+      - Resume lines
+    files:
+      - src/routes/claims.tsx
+groups:
+  shell: On every screen
+  desk: Lists with a detail pane
+  detail: Detail panes and pages
+transitions:
+  - from: sidebar
+    to: postings
+    label: Postings
+  - from: sidebar
+    to: resumes
+    label: Resumes
+  - from: sidebar
+    to: claims
+    label: Claims
+  - from: resumes
+    to: posting
+    label: Open posting
+scenarios:
+  - id: best_paid
+    title: Find the best-paid job of all and why it was passed on
+    who: A job seeker looking back over the whole search
+    question: Which saved job pays the most, whatever came of it, and why did I not go for it?
+    expect:
+      - value: Tidewater Logistics, Principal Engineer, Platform, up to $250K
+        where: Postings, every stage and every fit, sorted by Base
+      - value: Principal scope and a 24/7 on-call rotation
+        where: The posting pane's first line
+    paths:
+      - name: All, with poor fits, sorted by pay
+        kind: click
+        steps:
+          - at: postings
+            via:
+              - sidebar
+            verbs:
+              - Click
+            do: Postings
+            p: 0.95
+            why: A visible link in the person's own words.
+          - at: postings
+            verbs:
+              - Click
+            do: the All tab
+            p: 0.95
+            why: A plain word on a visible tab.
+          - at: postings
+            verbs:
+              - Click
+            do: the Poor toggle
+            see: Four more postings, all of them dropped
+            p: 0.65
+            why: All still leaves poor fits out. Only a dimmed toggle with a count shows it, and its word is not
+              the person's.
+          - at: postings
+            verbs:
+              - Click
+            do: the Base column header
+            see: The highest range first
+            p: 0.4
+            why: A header gives no sign that it sorts until the pointer is on it, and Base means base pay.
+            hidden: unmarked
+            told: false
+          - at: posting
+            verbs:
+              - Click
+            do: the top row
+            p: 0.95
+            why: The first row after the sort.
+          - at: posting
+            verbs:
+              - Read
+            do: why it is a poor fit
+            p: 0.97
+            why: One labelled line under the title.
+    wrong_turns:
+      - at: postings
+        turn: Reads the All tab with poor fits left out
+        cost: Names Saltbox Retail at $220K, a wrong answer that looks right
+    note: Measured 0 of 6 agent runs done. All six runs were sure and wrong. They opened All, which reads "All 24"
+      but leaves out four poor fits, and named Saltbox Retail at $220K. The answer is Tidewater Logistics at $250K.
+      No run touched the Poor toggle.
+  - id: resume_proof
+    title: Find what stands behind a resume line
+    who: A job seeker getting ready to defend a number in an interview
+    question: What is this number based on, and which part of the work was not mine?
+    expect:
+      - value: Internal adoption tracker; a design lead set the tokens
+        where: Claim ACME-03, Basis and Limits
+    paths:
+      - name: Carry the code from the resume to Claims
+        kind: click
+        steps:
+          - at: resumes
+            via:
+              - sidebar
+            verbs:
+              - Click
+            do: Resumes
+            p: 0.95
+            why: A visible link in the person's own words.
+          - at: resumes
+            verbs:
+              - Click
+            do: the Lumen Ledger row
+            see: The resume text, each line ending in a code such as [ACME-03]
+            p: 0.95
+            why: Rows name the company and the job; it is the seventh of sixteen.
+          - at: claims
+            via:
+              - sidebar
+            verbs:
+              - Click
+            do: Claims
+            p: 0.75
+            why: Not the person's word, and the code in the resume is plain text that does not lead here. A read-in
+              person was told that claims stand behind the lines.
+          - at: claim
+            verbs:
+              - Click
+            do: the ACME-03 row, Shared chart component library
+            p: 0.9
+            why: The row shows the code and a matching title, in the first group.
+          - at: claim
+            verbs:
+              - Read
+            do: Basis and Limits
+            p: 0.97
+            why: Two labelled values.
+    wrong_turns:
+      - at: resumes
+        turn: Clicks the code in the resume line
+        cost: Nothing happens
+      - at: sidebar
+        turn: Searches for ACME-03
+        cost: The results list postings and resumes that cite it, not the claim
+    note: Measured 6 of 6 agent runs done. Every run clicked the resume line or its [ACME-03] code first, and then
+      the "5 claims" tab. Neither led to the claim. They then found it by name on Claims.
+  - id: record_sent
+    title: Record that an application went out
+    who: A job seeker who sent an application by hand some days ago
+    question: Can I log the day I sent it and the resume that went with it?
+    expect:
+      - value: The posting says applied, with the date and the resume
+        where: The posting's Application block and its Markdown file
+    paths:
+      - name: Mark applied
+        kind: click
+        steps:
+          - at: postings
+            via:
+              - sidebar
+            verbs:
+              - Click
+            do: Postings
+            p: 0.95
+            why: A visible link in the person's own words.
+          - at: postings
+            verbs:
+              - Click
+            do: the Shortlist tab
+            see: Three postings waiting for an application
+            p: 0.95
+            why: A read-in person knows the stage; the list opens on New.
+          - at: posting
+            verbs:
+              - Click
+            do: the Copperleaf Labs row
+            p: 0.95
+            why: Three rows, each with its company and title.
+          - at: apply_form
+            verbs:
+              - Click
+            do: Mark applied…
+            see: A form with the date, the resume and a note
+            p: 0.85
+            why: The button sits below the fit breakdown and the requirements. The stage menu beside it can also
+              say Applied, with today's date and no resume.
+          - at: apply_form
+            verbs:
+              - Type
+            do: the day it was sent into Date
+            see: The resume for this posting is already picked
+            p: 0.9
+            why: A labelled field, but it is filled with today, so a person can miss it.
+          - at: apply_form
+            verbs:
+              - Click
+            do: Save
+            p: 0.95
+            why: The form's only main button.
+    wrong_turns:
+      - at: apply_form
+        turn: Picks Applied in the stage menu
+        cost: It saves today's date and no resume, and the form's button goes away
+      - at: postings
+        turn: Reads "applied here 14d ago" as this posting
+        cost: The label is about the company, so the posting looks already sent
+    note: Measured 6 of 6 agent runs done. Every run used the All tab, not Shortlist, and corrected the date. The
+      label "applied here 14d ago" on a posting nobody had applied to made several runs doubt they had the right
+      one.
