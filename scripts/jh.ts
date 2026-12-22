@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { stringify } from "yaml";
 import { cachedJobs, feedKey, fetchPosting, hasSoftwareRole, loadFeeds, loadFeedState, noteFeed, normalize, probe, pullFeed, pullPlan, BUDGET, MAX_GAP, saveFeeds, saveFeedState, workdayFeed, type Feed, type FeedState, type Job } from "../src/lib/feeds.ts";
 import { search } from "../src/lib/search.ts";
-import { daysBetween, drawLength, DRAWS, fisher, lengthMismatch, lengthRows, lengthSetting, loadDraws, newcombe, outcome, pdfPages, perArm, sentPdf, wilson, WINDOW_DAYS, type Pages, type Row } from "../src/lib/resume-length.ts";
+import { daysBetween, drawLength, DRAWS, blockTest, isGeneric, lengthMismatch, lengthRows, lengthSetting, loadDraws, newcombe, outcome, pdfPages, perArm, sentPdf, wilson, WINDOW_DAYS, type Pages, type Row } from "../src/lib/resume-length.ts";
 import { codexLink } from "../src/lib/codex.ts";
 import { fetchForm, needsDraft, type FormField } from "../src/lib/forms.ts";
 import { addAnswer, addLog, addOutreach, buildIndex, markApplied, setInterview, setSection, setStatus } from "../src/lib/server.ts";
@@ -1250,8 +1250,9 @@ function qaIssues(d: { path: string; meta: Record<string, any>; body: string }):
   const draws = loadDraws();
   const draw = draws.find((x) => x.posting === d.path);
   const sent = pdf && existsSync(join(ROOT, pdf)) ? pdfPages(join(ROOT, pdf)) : 0;
-  if (draw && sent && sent !== draw.pages) out.push(`the uploaded PDF has ${sent} page${sent === 1 ? "" : "s"}, but the posting drew ${draw.pages}`);
-  if (!draw && draws.length && lengthSetting() === "random" && String(m.applied) > draws[0].drawn) out.push("no resume-length draw (jh length must run before the resume is drafted)");
+  const generic = isGeneric(loadDocs(["resumes"]).find((x) => x.path === r));
+  if (draw && !generic && sent && sent !== draw.pages) out.push(`the uploaded PDF has ${sent} page${sent === 1 ? "" : "s"}, but the posting drew ${draw.pages}`);
+  if (!draw && !generic && draws.length && lengthSetting() === "random" && String(m.applied) >= draws[0].drawn) out.push("no resume-length draw (jh length must run before the resume is drafted)");
   const answers = parseAnswers(d.body);
   if (!answers.length) out.push("no ## Application answers");
   const seen = new Set<string>();
@@ -1344,18 +1345,23 @@ function length() {
     if (!p.startsWith("postings/")) throw new Error("Give a posting path");
     const had = loadDraws().find((d) => d.posting === p);
     if (!had && setting !== "random") return console.log(`pages: ${setting}  (resume_length in profile/target.md; not randomized)`);
-    const meta = loadDocs(["postings"]).find((d) => d.path === p)!.meta;
+    const postings = loadDocs(["postings"]);
+    const meta = postings.find((d) => d.path === p)!.meta;
+    // One job saved under two company slugs. Inside one company, a shared URL is a careers page that lists many jobs.
+    const job = (u: unknown) => String(u ?? "").replace(/#.*$/, "").replace(/\/+$/, "").toLowerCase();
+    const twins = postings.filter((d) => dirname(d.path) !== dirname(p) && job(meta.url) && job(d.meta.url) === job(meta.url)).map((d) => d.path);
     if (!had && (meta.applied || SENT.includes(String(meta.status)))) throw new Error(`${p} is already applied; a draw comes before the resume`);
-    const d = had ?? drawLength(p, today());
+    const d = had ?? drawLength(p, today(), twins);
     return console.log(`pages: ${d.pages}  (${had ? `drawn ${d.drawn}` : `drawn now, saved in ${DRAWS}`}; final for this posting)`);
   }
   const docs = loadDocs(["postings"]);
-  const rows = lengthRows(docs, loadDraws(), today());
+  const rows = lengthRows([...docs, ...loadDocs(["resumes"])], loadDraws(), today());
   if (has("csv")) {
     const out = flag("csv") || "tmp/resume-length.csv";
+    if (resolve(ROOT, out) === resolve(ROOT, DRAWS)) throw new Error(`${DRAWS} holds the draws. Export to another path.`);
     const cols: [string, (r: Row) => string | number][] = [
       ["posting", (r) => r.posting], ["company", (r) => r.company], ["via", (r) => r.via], ["drawn", (r) => r.drawn],
-      ["pages_drawn", (r) => r.pages], ["pages_sent", (r) => r.sentPages || ""], ["applied", (r) => r.applied], ["status", (r) => r.status],
+      ["block", (r) => r.block + 1], ["pages_drawn", (r) => r.pages], ["generic", (r) => Number(r.generic)], ["pages_sent", (r) => r.sentPages || ""], ["applied", (r) => r.applied], ["status", (r) => r.status],
       ["window_closed", (r) => Number(r.mature)], ["positive", (r) => Number(!!r.positive)], ["days_to_positive", (r) => (r.positive ? daysBetween(r.applied, r.positive) : "")],
       ["rejected", (r) => Number(!!r.rejected)], ["days_to_rejection", (r) => (r.rejected ? daysBetween(r.applied, r.rejected) : "")],
     ];
@@ -1365,10 +1371,13 @@ function length() {
     console.log(`wrote ${rows.length} rows to ${out}\n`);
   }
   const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
-  const median = (xs: number[]) => (xs.length ? String(xs.sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)]) : "-");
+  const median = (xs: number[]) => {
+    const s = xs.sort((a, b) => a - b);
+    return s.length ? String((s[Math.floor((s.length - 1) / 2)] + s[Math.floor(s.length / 2)]) / 2) : "-";
+  };
   const arm = (pages: Pages) => {
     const all = rows.filter((r) => r.pages === pages);
-    const sent = all.filter((r) => r.applied);
+    const sent = all.filter((r) => r.applied && !r.generic);
     const done = sent.filter((r) => r.mature);
     return { all, sent, done, open: sent.filter((r) => !r.mature), k: done.filter((r) => r.positive).length };
   };
@@ -1378,6 +1387,7 @@ function length() {
   console.log(`${"".padEnd(34)}${"1 page".padStart(16)}${"2 pages".padStart(16)}`);
   line("Drawn", (x) => x.all.length);
   line("Sent", (x) => x.sent.length);
+  line("Sent the public resume (left out)", (x) => x.all.filter((r) => r.applied && r.generic).length);
   line("Sent at the other length", (x) => x.sent.filter((r) => r.sentPages && r.sentPages !== r.pages).length);
   line("Sent with no PDF on record", (x) => x.sent.filter((r) => !r.sentPages).length);
   line("Window open (not compared yet)", (x) => x.open.length);
@@ -1393,7 +1403,7 @@ function length() {
   if (a.done.length && b.done.length) {
     const [lo, hi] = newcombe(a.k, a.done.length, b.k, b.done.length);
     console.log(`Difference, 2 pages minus 1 page: ${pct(b.k / b.done.length - a.k / a.done.length)} (95% interval ${pct(lo)} to ${pct(hi)})`);
-    console.log(`Fisher's exact test, two-sided: p = ${fisher(a.k, a.done.length, b.k, b.done.length).toFixed(3)}`);
+    console.log(`Exact test within draw blocks, two-sided: p = ${blockTest([...a.done, ...b.done]).toFixed(3)}`);
   } else console.log("No comparison yet: each length needs applications whose window has closed.");
 
   // How many applications the test needs, from the response rate of every application sent so far.

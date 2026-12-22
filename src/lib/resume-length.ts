@@ -25,7 +25,9 @@ export function lengthSetting(): Pages | "random" {
 export function loadDraws(): Draw[] {
   const file = join(ROOT, DRAWS);
   if (!existsSync(file)) return [];
-  const [head, ...rows] = readFileSync(file, "utf8").trim().split("\n");
+  const text = readFileSync(file, "utf8").trim();
+  if (!text) return []; // another worker is writing the first row
+  const [head, ...rows] = text.split("\n");
   if (head !== HEADER) throw new Error(`${DRAWS} must start with "${HEADER}"`);
   const seen = new Set<string>();
   return rows.map((r) => {
@@ -38,7 +40,8 @@ export function loadDraws(): Draw[] {
 }
 
 // The saved draw for a posting, or a new one. Workers run in parallel, so the read and the write share a lock.
-export function drawLength(posting: string, today: string): Draw & { fresh: boolean } {
+// `twins` are other posting files for the same job: one job gets one draw.
+export function drawLength(posting: string, today: string, twins: string[] = []): Draw & { fresh: boolean } {
   mkdirSync(join(ROOT, "data"), { recursive: true });
   const lock = join(ROOT, `${DRAWS}.lock`);
   let fd = -1;
@@ -55,12 +58,13 @@ export function drawLength(posting: string, today: string): Draw & { fresh: bool
     const draws = loadDraws();
     const had = draws.find((d) => d.posting === posting);
     if (had) return { ...had, fresh: false };
+    const twin = draws.find((d) => twins.includes(d.posting));
+    if (twin) throw new Error(`${posting} is the same job as ${twin.posting}, which already has a draw. Use that posting file.`);
     const block = draws.slice(draws.length - (draws.length % BLOCK));
     const twos = BLOCK / 2 - block.filter((d) => d.pages === 2).length;
     const pages: Pages = randomInt(BLOCK - block.length) < twos ? 2 : 1;
     const file = join(ROOT, DRAWS);
-    if (!existsSync(file)) appendFileSync(file, `${HEADER}\n`);
-    appendFileSync(file, `${posting},${pages},${today}\n`);
+    appendFileSync(file, `${existsSync(file) ? "" : `${HEADER}\n`}${posting},${pages},${today}\n`);
     return { posting, pages, drawn: today, fresh: true };
   } finally {
     closeSync(fd);
@@ -79,7 +83,7 @@ export function resumePages(src: string): Pages {
 export function lengthMismatch(meta: Record<string, any>, draws: Draw[]): string {
   const d = draws.find((x) => x.posting === meta.target);
   const pages = Number(meta.pages ?? 1);
-  return d && d.pages !== pages ? `its posting drew ${d.pages} page${d.pages === 1 ? "" : "s"}, but the resume has pages: ${pages}` : "";
+  return d && d.pages !== pages && String(meta.generic) !== "true" ? `its posting drew ${d.pages} page${d.pages === 1 ? "" : "s"}, but the resume has pages: ${pages}` : "";
 }
 
 export const pdfPages = (file: string) => readFileSync(file, "latin1").match(/\/Type\s*\/Page[^s]/g)?.length ?? 0;
@@ -90,11 +94,16 @@ export const sentPdf = (body: string) =>
     .find((e) => e.text.startsWith("Applied"))
     ?.text.match(/\]\((?:\.\.\/)+(resumes\/[^)]+\.pdf)\)/)?.[1];
 
+// `generic: true` in a resume record: a copy of the public resume, sent because the form took only a link to it.
+export const isGeneric = (resume?: Doc) => String(resume?.meta.generic) === "true";
+
 export type Row = {
   posting: string;
   company: string;
   via: string;
   pages: Pages; // as drawn: the arm it is analyzed in
+  block: number;
+  generic: boolean; // the form took only the public generic resume, so the draw could not apply
   drawn: string;
   applied: string; // "" when it was drawn but never sent
   sentPages: number; // counted in the uploaded PDF; 0 when there is none
@@ -125,14 +134,17 @@ export function outcome(d: Doc, today: string) {
   };
 }
 
+// `docs` holds the postings and the resumes.
 export function lengthRows(docs: Doc[], draws: Draw[], today: string): Row[] {
   const byPath = new Map(docs.map((d) => [d.path, d]));
-  return draws.map((w) => {
+  return draws.map((w, i) => {
     const d = byPath.get(w.posting);
     if (!d) throw new Error(`${DRAWS}: no posting ${w.posting}`);
     const pdf = sentPdf(d.body);
     return {
       ...w,
+      block: Math.floor(i / BLOCK),
+      generic: isGeneric(byPath.get(String(d.meta.resume))),
       company: String(d.meta.company ?? ""),
       via: String(d.meta.via ?? ""),
       sentPages: pdf && existsSync(join(ROOT, pdf)) ? pdfPages(join(ROOT, pdf)) : 0,
@@ -165,17 +177,25 @@ export function newcombe(ka: number, na: number, kb: number, nb: number): [numbe
   return [b - a - Math.hypot(b - lb, ua - a), b - a + Math.hypot(ub - b, a - la)];
 }
 
-// Two-sided Fisher's exact test: the chance of a table at least as unlikely as this one.
-export function fisher(ka: number, na: number, kb: number, nb: number): number {
-  const lf = [0];
-  for (let i = 1; i <= na + nb; i++) lf.push(lf[i - 1] + Math.log(i));
-  const choose = (n: number, k: number) => lf[n] - lf[k] - lf[n - k];
-  const k = ka + kb;
-  const p = (x: number) => Math.exp(choose(na, x) + choose(nb, k - x) - choose(na + nb, k));
-  const seen = p(ka);
-  let sum = 0;
-  for (let x = Math.max(0, k - nb); x <= Math.min(k, na); x++) if (p(x) <= seen * (1 + 1e-7)) sum += p(x);
-  return Math.min(1, sum);
+// Exact two-sided test of "length makes no difference", over the assignments the draw could have made: the
+// lengths are shuffled only inside each block of draws. The chance of a two-page count at least as unlikely as this one.
+export function blockTest(rows: Pick<Row, "block" | "pages" | "positive">[]): number {
+  const choose = (n: number, k: number): number => (k < 0 || k > n ? 0 : k === 0 ? 1 : (choose(n - 1, k - 1) * n) / k);
+  let dist = [1]; // dist[x]: the chance that x positive responses fall on two-page resumes
+  for (const b of new Set(rows.map((r) => r.block))) {
+    const block = rows.filter((r) => r.block === b);
+    const twos = block.filter((r) => r.pages === 2).length;
+    const k = block.filter((r) => r.positive).length;
+    if (!k) continue;
+    const next = Array(dist.length + k).fill(0);
+    for (let x = 0; x <= k; x++) {
+      const p = (choose(twos, x) * choose(block.length - twos, k - x)) / choose(block.length, k);
+      dist.forEach((q, i) => (next[i + x] += p * q));
+    }
+    dist = next;
+  }
+  const seen = dist[rows.filter((r) => r.pages === 2 && r.positive).length];
+  return Math.min(1, dist.filter((p) => p <= seen * (1 + 1e-7)).reduce((a, p) => a + p, 0));
 }
 
 // Applications per arm to find a change from rate p to rate q with 80% power at the 5% level.

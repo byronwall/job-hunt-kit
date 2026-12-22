@@ -273,11 +273,11 @@ The full posting text, as fetched.
 
 `resume_length: random` in `profile/target.md` turns on a randomized test of one-page against two-page resumes. The code is in `src/lib/resume-length.ts`.
 
-- **Draw:** `pnpm jh length <posting>` draws once per posting, before its resume is drafted, and appends a row to `data/resume-length.csv`. Each block of 4 draws holds two of each length. A posting that is already applied cannot draw.
+- **Draw:** `pnpm jh length <posting>` draws once per posting, before its resume is drafted, and appends a row to `data/resume-length.csv`. Each block of 4 draws holds two of each length. A posting that is already applied cannot draw, and neither can a second file for the same job URL under another company slug.
 - **Length on the resume:** `pages: 2` in the resume's front matter (no key means 1). The layout gate, `jh check`, and `jh qa` report a resume or PDF that does not match the draw.
 - **Primary outcome:** a positive response is the first `Talking`, `Interviewing`, or `Offer` line in the posting's `## Log`, at most 28 days after `applied:`. A later rejection does not remove it. A receipt, or a next step sent to every applicant (`jh log`), does not count.
 - **Secondary outcomes:** rejections in the window, and median days to a positive response and to a rejection.
-- **Who is compared:** every sent application with a draw whose 28 days have passed, in the arm it drew, even when the PDF had the other length. Applications with no draw (older ones, the generic resume) are never compared.
+- **Who is compared:** every sent application with a draw whose 28 days have passed, in the arm it drew, even when the PDF had the other length. Applications with no draw (older ones) are never compared. A form that takes only a link to the public resume is left out too: put `generic: true` in the front matter of that resume record.
 - **Reading it:** the test compares the two formats as a whole: length, extra evidence, and section order. Positive responses are rare, so `jh length` prints how many applications each arm needs. Decide on the final count, not on an early p-value.
 
 ### Applications and notes

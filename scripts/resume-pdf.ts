@@ -1,7 +1,7 @@
 // Render a resume Markdown file to HTML and a Letter PDF in tmp/, print the page count, and check
 // the layout every resume needs:
 // - Fill the page: the body must use at least FILL_MIN of the page height.
-//   With `pages: 2` in the front matter, that holds for page 1, and page 2 must be 50-60% full, with Skills last.
+//   With `pages: 2` in the front matter, page 1 must be at least FIRST_MIN full, and page 2 50-60%, with Skills last.
 // - No dangling lines: a bullet or paragraph that wraps must fill at least SHORT_MAX of its last line.
 //   Fix one by cutting it to one line, adding real content until the last line is at least half full,
 //   or splitting it into two full bullets.
@@ -36,6 +36,7 @@ await page.goto(`file://${htmlPath}`);
 await page.emulateMedia({ media: "print" });
 const used = await page.evaluate(() => document.body.scrollHeight);
 const FILL_MIN = 0.93;
+const FIRST_MIN = 0.87; // page 1 of a two-page resume: it may end early, because a short role moves to page 2 whole
 const SECOND_MIN = 0.5; // page 2 of a two-page resume: about half full, so it does not feel crowded
 const SECOND_MAX = 0.6;
 const SHORT_MAX = 0.3; // under 30%: one to three words, the dangling words a reader notices
@@ -95,7 +96,7 @@ const issues: string[] = [];
 if (want === 1 && pages === 1 && used / 970 < FILL_MIN) issues.push(`FILL     page is ${Math.floor((used / 970) * 100)}% full; add claim-backed content until it is at least ${FILL_MIN * 100}% (about ${Math.round(970 * FILL_MIN - used)}px, ${Math.ceil((970 * FILL_MIN - used) / 17)} lines)`);
 if (want === 2 && pages === 2) {
   const lines = (x: number) => Math.ceil((x * PAGE_H) / 17);
-  if (fills[0] < FILL_MIN) issues.push(`FILL     page 1 is ${pct(fills[0])} full; reorder or resize the bullets around the break until it is at least ${FILL_MIN * 100}%`);
+  if (fills[0] < FIRST_MIN) issues.push(`FILL     page 1 is ${pct(fills[0])} full; reorder or resize the bullets around the break until it is at least ${FIRST_MIN * 100}%`);
   if (fills[1] < SECOND_MIN) issues.push(`FILL     page 2 is ${pct(fills[1])} full; add about ${lines(SECOND_MIN - fills[1])} claim-backed lines (at least ${SECOND_MIN * 100}%)`);
   if (fills[1] > SECOND_MAX) issues.push(`FILL     page 2 is ${pct(fills[1])} full; cut about ${lines(fills[1] - SECOND_MAX)} lines (at most ${SECOND_MAX * 100}%)`);
   const sections = [...md.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim()).filter((s) => !/^(Omitted|Questions)$/.test(s));

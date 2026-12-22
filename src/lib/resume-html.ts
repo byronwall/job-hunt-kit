@@ -66,6 +66,8 @@ const twoPageCss = (name: string) => `
 @page :first { @top-right { content: none; } }
 h2, h3 + p { break-after: avoid; }
 p { break-inside: avoid; }
+li:first-child:not(:last-child) { break-after: avoid; }
+li:last-child:not(:first-child) { break-before: avoid; }
 `;
 
 const CSS = `
