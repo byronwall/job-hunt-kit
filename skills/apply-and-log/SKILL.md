@@ -30,9 +30,9 @@ When the user gives a new fact or preference during an application (a start date
 
 0. Read `agent-notes/apply-and-log.md` in the data folder if it exists. Its rules add to this skill and win where they differ.
 1. Read the posting file. Check `status:`. If it is `dropped` or `closed`, stop and ask the user. Read `## Application form` and `## Answer drafts` when they exist.
-2. Pick the resume: `pnpm jh resumes --posting <posting.md>`. Use the newest `status: final` resume for this posting. If there is none, draft one with the `draft-resume` skill, starting from the closest earlier resume (`pnpm jh resumes near <posting.md>`).
+2. Pick the resume: `pnpm jh resumes --posting <posting.md>`. Run `pnpm jh length <posting.md>` first: the resume must have that page length. Use the newest `status: final` resume for this posting. If there is none, draft one with the `draft-resume` skill, starting from the closest earlier resume (`pnpm jh resumes near <posting.md>`).
    - Put the real contact line from the contact answer in `profile/answers.md` on it, not the `[email]` and `[phone]` placeholders.
-   - Render it with the layout gate from `draft-resume` step 5, including its browser launch permission. The render must print `layout: ok` (one page, at least 93% full, no dangling lines). A resume from an earlier date counts as a draft: run the gate on it too, and fix it before you show it.
+   - Render it with the layout gate from `draft-resume` step 5, including its browser launch permission. The render must print `layout: ok` (the length that `pnpm jh length <posting.md>` gives, full enough, no dangling lines). A resume from an earlier date counts as a draft: run the gate on it too, and fix it before you show it.
    - Once it passes the layout gate and the local claim check, set its `status: final` and link the PDF in the chat. Wait for the user's OK only when the batch instruction asks for resume review.
 3. Save the upload copy with a name the user can find later, and commit it with the resume:
 
