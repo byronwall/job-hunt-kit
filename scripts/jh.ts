@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { stringify } from "yaml";
 import { cachedJobs, feedKey, fetchPosting, hasSoftwareRole, loadFeeds, loadFeedState, noteFeed, normalize, probe, pullFeed, pullPlan, BUDGET, MAX_GAP, saveFeeds, saveFeedState, workdayFeed, type Feed, type FeedState, type Job } from "../src/lib/feeds.ts";
 import { search } from "../src/lib/search.ts";
-import { daysBetween, drawLength, DRAWS, blockTest, isGeneric, lengthMismatch, lengthRows, lengthSetting, loadDraws, newcombe, outcome, pdfPages, perArm, sentPdf, wilson, WINDOW_DAYS, type Pages, type Row } from "../src/lib/resume-length.ts";
+import { daysBetween, drawLength, DRAWS, isGeneric, lengthMismatch, lengthRows, lengthSetting, lengthTest, loadDraws, outcome, pdfPages, perArm, sentPdf, WINDOW_DAYS, type Arm, type Row } from "../src/lib/resume-length.ts";
 import { codexLink } from "../src/lib/codex.ts";
 import { fetchForm, needsDraft, type FormField } from "../src/lib/forms.ts";
 import { addAnswer, addLog, addOutreach, buildIndex, markApplied, setInterview, setSection, setStatus } from "../src/lib/server.ts";
@@ -1373,39 +1373,28 @@ function length() {
     console.log(`wrote ${rows.length} rows to ${out}\n`);
   }
   const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
-  const median = (xs: number[]) => {
-    const s = xs.sort((a, b) => a - b);
-    return s.length ? String((s[Math.floor((s.length - 1) / 2)] + s[Math.floor(s.length / 2)]) / 2) : "-";
-  };
-  const arm = (pages: Pages) => {
-    const all = rows.filter((r) => r.pages === pages);
-    const sent = all.filter((r) => r.applied && !r.generic);
-    const done = sent.filter((r) => r.mature);
-    return { all, sent, done, open: sent.filter((r) => !r.mature), k: done.filter((r) => r.positive).length };
-  };
-  const [a, b] = [arm(1), arm(2)];
-  const line = (name: string, f: (x: typeof a) => string | number) => console.log(`${name.padEnd(34)}${String(f(a)).padStart(16)}${String(f(b)).padStart(16)}`);
+  const { arms: [a, b], diff } = lengthTest(rows);
+  const line = (name: string, f: (x: Arm) => string | number) => console.log(`${name.padEnd(34)}${String(f(a)).padStart(16)}${String(f(b)).padStart(16)}`);
   console.log(`Resume length test · setting: ${setting} · window: ${WINDOW_DAYS} days after applying\n`);
   console.log(`${"".padEnd(34)}${"1 page".padStart(16)}${"2 pages".padStart(16)}`);
-  line("Drawn", (x) => x.all.length);
-  line("Sent", (x) => x.sent.length);
-  line("Sent the public resume (left out)", (x) => x.all.filter((r) => r.applied && r.generic).length);
-  line("Sent at the other length", (x) => x.sent.filter((r) => r.sentPages && r.sentPages !== r.pages).length);
-  line("Sent with no PDF on record", (x) => x.sent.filter((r) => !r.sentPages).length);
-  line("Window open (not compared yet)", (x) => x.open.length);
-  line("  positive so far", (x) => x.open.filter((r) => r.positive).length);
-  line("Window closed", (x) => x.done.length);
-  line("  positive response", (x) => x.k);
-  line("  rate", (x) => (x.done.length ? pct(x.k / x.done.length) : "-"));
-  line("  95% interval", (x) => (x.done.length ? wilson(x.k, x.done.length).map(pct).join(" to ") : "-"));
-  line("  rejected", (x) => x.done.filter((r) => r.rejected).length);
-  line("  median days to positive", (x) => median(x.done.filter((r) => r.positive).map((r) => daysBetween(r.applied, r.positive))));
-  line("  median days to rejection", (x) => median(x.done.filter((r) => r.rejected).map((r) => daysBetween(r.applied, r.rejected))));
+  line("Drawn", (x) => x.drawn);
+  line("Sent", (x) => x.sent);
+  line("Sent the public resume (left out)", (x) => x.generic);
+  line("Sent at the other length", (x) => x.otherLength);
+  line("Sent with no PDF on record", (x) => x.noPdf);
+  line("Window open (not compared yet)", (x) => x.sent - x.closed);
+  line("  positive so far", (x) => x.positive - x.closedPositive);
+  line("Window closed", (x) => x.closed);
+  line("  positive response", (x) => x.closedPositive);
+  line("  rate", (x) => (x.closed ? pct(x.closedPositive / x.closed) : "-"));
+  line("  95% interval", (x) => (x.closed ? x.interval.map(pct).join(" to ") : "-"));
+  line("  rejected", (x) => x.closedRejected);
+  line("  median days to positive", (x) => x.daysToPositive ?? "-");
+  line("  median days to rejection", (x) => x.daysToRejection ?? "-");
   console.log("");
-  if (a.done.length && b.done.length) {
-    const [lo, hi] = newcombe(a.k, a.done.length, b.k, b.done.length);
-    console.log(`Difference, 2 pages minus 1 page: ${pct(b.k / b.done.length - a.k / a.done.length)} (95% interval ${pct(lo)} to ${pct(hi)})`);
-    console.log(`Exact test within draw blocks, two-sided: p = ${blockTest([...a.done, ...b.done]).toFixed(3)}`);
+  if (diff) {
+    console.log(`Difference, 2 pages minus 1 page: ${pct(diff.value)} (95% interval ${diff.interval.map(pct).join(" to ")})`);
+    console.log(`Exact test within draw blocks, two-sided: p = ${diff.p.toFixed(3)}`);
   } else console.log("No comparison yet: each length needs applications whose window has closed.");
 
   // How many applications the test needs, from the response rate of every application sent so far.

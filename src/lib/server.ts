@@ -11,6 +11,7 @@ marked.use({
 });
 import { ANSWERS, DRAFTS, INTERVIEWS, OUTREACH, OUTREACH_EVENTS, POSTING_STATUS, ROOT, RESUME_STATUS, REVIEW_STATUS, csv, isChecked, loadDocs, nearResumes, parseBlocks, parseAnswers, parseFitTable, parseInterviews, parseLog, parseOutreach, parseRoutes, parseTeams, slugOf, splitFrontMatter, type Block, type Doc, type Interview, type Route } from "./store.ts";
 import { measure } from "./measures.ts";
+import { lengthRows, lengthSetting, lengthTest, loadDraws } from "./resume-length.ts";
 import type { Claim, Context, DocView, Index, Item, Queued, Reach, Task } from "./types.ts";
 
 export const reachOf = (routes: Route[] | null): Reach =>
@@ -152,6 +153,17 @@ function measureOf(meta: Record<string, any>, body: string, floor: number) {
 
 const floorOf = (docs: Doc[]) => Number(docs.find((d) => d.path === "profile/target.md")?.meta.salary_floor ?? 200000);
 
+// A bad row in the draws must not take down every page, so the Stats page shows the error instead.
+function lengthTestOf(docs: Doc[]): Index["lengthTest"] {
+  try {
+    const draws = loadDraws();
+    if (!draws.length && lengthSetting() !== "random") return null;
+    return lengthTest(lengthRows(docs, draws, today()));
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
 export function buildIndex(): Index {
   const docs = loadDocs();
   const companies = new Map(docs.filter((d) => d.kind === "company").map((d) => [d.slug, d.meta.name ?? d.slug]));
@@ -168,6 +180,7 @@ export function buildIndex(): Index {
     floor,
     root: resolve(ROOT),
     setup: !existsSync(join(ROOT, "profile/target.md")) || docs.find((d) => d.path === "profile/target.md")?.meta.setup === "todo",
+    lengthTest: lengthTestOf(docs),
     queue: parseQueue(new Set(docs.filter((d) => d.kind === "research").map((d) => d.slug))),
   };
 }

@@ -2,7 +2,7 @@ import { A } from "@solidjs/router";
 import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 import { Logo } from "../components/ui.tsx";
 import { fmtDate, ofKind, statusOf, store, today } from "../lib/client.ts";
-import type { Item } from "../lib/types.ts";
+import type { Index, Item } from "../lib/types.ts";
 import "../components/stats.css";
 
 // Stats: the whole search in numbers. Read-only, computed in the browser from the shared index.
@@ -387,7 +387,9 @@ export default function Stats() {
           </Show>
         </Section>
 
-        <Section class="w3" title="Work behind it" note="what the agents and you have written">
+        <Show when={store.index()?.lengthTest}>{(t) => <LengthSection test={t()} />}</Show>
+
+        <Section class={store.index()?.lengthTest ? "w2 st-one" : "w3"} title="Work behind it" note="what the agents and you have written">
           <dl class="st-facts">
             <Fact label="Resumes drafted" value={fmt(n().resumes)} sub={`${fmt(n().sent)} sent · ${fmt(n().resumesFinal)} final`} href="/resumes" />
             <Fact label="Application answers" value={fmt(n().answers)} sub={`${fmt(Math.round(n().answers / Math.max(1, n().applied.length)))} per application`} />
@@ -447,6 +449,60 @@ function Fact(props: { label: string; value: string; sub?: string; href?: string
         <span class="st-fact-sub num">{props.sub}</span>
       </dd>
     </div>
+  );
+}
+
+// The randomized resume length test: 1 page against 2 pages. Rates count only applications whose
+// 28 days have passed, so there is no rate or difference before then.
+function LengthSection(props: { test: NonNullable<Index["lengthTest"]> }) {
+  const t = () => ("error" in props.test ? null : props.test);
+  const p1 = (x: number) => (100 * x).toFixed(1);
+  const signed = (x: number) => `${x < 0 ? "−" : "+"}${p1(Math.abs(x))}`;
+  const rows = () =>
+    t() && [
+      { label: "Sent", v: t()!.arms.map((a) => fmt(a.sent)) },
+      { label: "Positive so far", v: t()!.arms.map((a) => fmt(a.positive)) },
+      { label: "Rejected so far", v: t()!.arms.map((a) => fmt(a.rejected)) },
+      { label: "Past 28 days", v: t()!.arms.map((a) => fmt(a.closed)) },
+      { label: "Positive rate", v: t()!.arms.map((a) => (a.closed ? `${p1(a.closedPositive / a.closed)}%` : "–")) },
+    ];
+  // Both lengths need a closed window, so the later of the two first closes.
+  const from = () => (t()!.arms.every((a) => a.firstClose) ? t()!.arms.map((a) => a.firstClose).sort()[1] : "");
+  const foot = () => [t()!.diff && `p ${t()!.diff!.p.toFixed(3)}`, t()!.goal && `decide at ${fmt(t()!.goal)} each`].filter(Boolean).join(" · ");
+  return (
+    <Section title="Resume length" note="random test">
+      <Show when={t()} fallback={<p class="st-foot-note st-wrap">{(props.test as { error: string }).error}</p>}>
+        <table class="st-len">
+          <thead>
+            <tr>
+              <td />
+              <th scope="col">1 page</th>
+              <th scope="col">2 pages</th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={rows()}>
+              {(r) => (
+                <tr>
+                  <th scope="row">{r.label}</th>
+                  <For each={r.v}>{(v) => <td class="num">{v}</td>}</For>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+        <p class="st-foot-note num">
+          {t()!.diff
+            ? `2 pages ${signed(t()!.diff!.value)} pts (${signed(t()!.diff!.interval[0])} to ${signed(t()!.diff!.interval[1])})`
+            : from()
+              ? `Rates start ${fmtDate(from())}`
+              : "Nothing to compare yet"}
+        </p>
+        <Show when={foot()}>
+          <p class="st-foot-note num">{t()!.diff ? foot() : cap(foot())}</p>
+        </Show>
+      </Show>
+    </Section>
   );
 }
 

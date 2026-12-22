@@ -357,6 +357,37 @@
   border-top: 1px solid var(--line-strong);
 }
 
+/* Resume length: one row per measure, one column per length */
+.st-len {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.st-len th,
+.st-len td {
+  height: 18px;
+  line-height: 18px;
+  padding: 0 0 0 var(--s2);
+  border: 0;
+  text-align: right;
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+.st-len thead th {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
+  color: var(--muted);
+}
+.st-len tbody th {
+  width: 100%;
+  padding-left: 0;
+  text-align: left;
+  font-weight: var(--fw-regular);
+}
+.st-foot-note.st-wrap {
+  white-space: normal;
+}
+
 /* Facts: two columns of label, value, detail */
 .st-facts {
   display: grid;
@@ -364,6 +395,9 @@
   column-gap: var(--s2);
   margin: 0;
   font-size: var(--fs-sm);
+}
+.st-one .st-facts {
+  grid-template-columns: max-content 44px minmax(0, 1fr);
 }
 .st-fact {
   display: contents;

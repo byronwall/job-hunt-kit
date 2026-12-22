@@ -1,6 +1,7 @@
 // Shared shapes between the server routes and the pages.
 import type { Facts } from "./facts.ts";
 import type { Measures } from "./measures.ts";
+import type { LengthTest } from "./resume-length.ts";
 import type { AppAnswer, Contact, Interview, Interviewer, LogEntry, Near, Person, Practice, Route, Team } from "./store.ts";
 
 export type { AppAnswer, Contact, Interview, Interviewer, LogEntry, Near, Person, Practice, Route, Team };
@@ -76,6 +77,7 @@ export type Index = {
   root: string; // absolute path of the data folder, for agent links
   setup: boolean; // profile/target.md is missing or still the template (`setup: todo`)
 
+  lengthTest: LengthTest | { error: string } | null; // the resume length test; null when it is off and nothing was drawn
   queue: Queued[]; // research runs proposed in prompts/research-queue.md, not yet run
 };
 

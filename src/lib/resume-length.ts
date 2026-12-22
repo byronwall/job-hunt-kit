@@ -154,6 +154,74 @@ export function lengthRows(docs: Doc[], draws: Draw[], today: string): Row[] {
   });
 }
 
+// The test so far, one entry per drawn length. `jh length` and the Stats page both print this.
+export type Arm = {
+  pages: Pages;
+  drawn: number;
+  sent: number; // without the public resume
+  generic: number; // sent the public resume: left out
+  otherLength: number;
+  noPdf: number;
+  positive: number; // of all sent, so far
+  rejected: number; // of all sent, so far
+  closed: number; // the window has passed: only these are compared
+  closedPositive: number;
+  closedRejected: number;
+  interval: [number, number]; // 95%, for closedPositive of closed
+  daysToPositive: number | null; // medians, closed only
+  daysToRejection: number | null;
+  firstClose: string; // the day its first window closes; "" when nothing is sent
+};
+export type LengthTest = {
+  setting: Pages | "random";
+  goal: number; // closed windows per length at which to decide (`resume_length_goal`); 0 when not set
+  arms: [Arm, Arm]; // 1 page, 2 pages
+  diff: { value: number; interval: [number, number]; p: number } | null; // 2 pages minus 1 page; null until both have a closed window
+};
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? (s[Math.floor((s.length - 1) / 2)] + s[Math.floor(s.length / 2)]) / 2 : null;
+};
+
+export function lengthTest(rows: Row[]): LengthTest {
+  const compared = rows.filter((r) => r.applied && !r.generic);
+  const arm = (pages: Pages): Arm => {
+    const all = rows.filter((r) => r.pages === pages);
+    const sent = compared.filter((r) => r.pages === pages);
+    const done = sent.filter((r) => r.mature);
+    const k = done.filter((r) => r.positive).length;
+    const first = sent.map((r) => r.applied).sort()[0];
+    return {
+      pages,
+      drawn: all.length,
+      sent: sent.length,
+      generic: all.filter((r) => r.applied && r.generic).length,
+      otherLength: sent.filter((r) => r.sentPages && r.sentPages !== r.pages).length,
+      noPdf: sent.filter((r) => !r.sentPages).length,
+      positive: sent.filter((r) => r.positive).length,
+      rejected: sent.filter((r) => r.rejected).length,
+      closed: done.length,
+      closedPositive: k,
+      closedRejected: done.filter((r) => r.rejected).length,
+      interval: wilson(k, done.length),
+      daysToPositive: median(done.filter((r) => r.positive).map((r) => daysBetween(r.applied, r.positive))),
+      daysToRejection: median(done.filter((r) => r.rejected).map((r) => daysBetween(r.applied, r.rejected))),
+      firstClose: first ? new Date((day(first) + WINDOW_DAYS + 1) * 864e5).toISOString().slice(0, 10) : "",
+    };
+  };
+  const [a, b] = [arm(1), arm(2)];
+  return {
+    setting: lengthSetting(),
+    goal: Number(targetMeta().resume_length_goal ?? 0),
+    arms: [a, b],
+    diff:
+      a.closed && b.closed
+        ? { value: b.closedPositive / b.closed - a.closedPositive / a.closed, interval: newcombe(a.closedPositive, a.closed, b.closedPositive, b.closed), p: blockTest(compared.filter((r) => r.mature)) }
+        : null,
+  };
+}
+
 // --- Statistics for rare events ---
 
 const Z = 1.959964; // 95%
