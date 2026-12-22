@@ -68,12 +68,13 @@ type Row = Block & { company: string; role: string; status: string; applied: str
 export default function Writing() {
   const [params, setParams] = useSearchParams();
   const p = (k: string, d = "") => ((params[k] as string) ?? d) || d;
-  // Scope: the newest record date (default), a date range, or a list of posting paths (kept in this browser).
+  // Scope: the newest record date (default), all dates, a date range, or a list of posting paths (kept in this browser).
   const [pathsText, setPathsText] = createSignal("");
   onMount(() => setPathsText(localStorage.getItem(PATHS_KEY) ?? ""));
   const scopeReq = createMemo(() => {
     const mode = p("scope", "newest");
     if (mode === "range" && p("from") && p("to")) return { mode: "date", from: p("from"), to: p("to") };
+    if (mode === "all") return { mode };
     if (mode === "paths") return { mode: "paths", paths: pathsText().split(/[\s,]+/).filter(Boolean) };
     return undefined;
   });
@@ -90,9 +91,7 @@ export default function Writing() {
   const v = () => view.latest;
   const claimIds = createMemo(() => new Set([...(store.index()?.claims ?? []), ...(store.index()?.profile ?? [])].map((c) => c.id)));
 
-  const rows = createMemo<Row[]>(() => {
-    const data = v();
-    if (!data) return [];
+  const toRows = (data: WritingView, blocks: Block[]): Row[] => {
     const byBlock = new Map<string, Note>();
     const stale = new Map<string, Note[]>();
     for (const n of data.notes) {
@@ -102,7 +101,7 @@ export default function Writing() {
         stale.set(k, [...(stale.get(k) ?? []), n]);
       }
     }
-    return data.blocks.map((b) => {
+    return blocks.map((b) => {
       const it = byPath(b.path);
       const note = byBlock.get(b.id);
       return {
@@ -116,7 +115,9 @@ export default function Writing() {
         included: note?.include === "yes" || (note?.include !== "no" && PROSE.includes(b.kind)),
       };
     });
-  });
+  };
+  const rows = createMemo<Row[]>(() => (v() ? toRows(v()!, v()!.blocks) : []));
+  const others = createMemo<Row[]>(() => (v() ? toRows(v()!, v()!.others) : []));
 
   // Filters. Each facet counts rows that pass the other facets.
   const type = () => p("type", "writing");
@@ -131,6 +132,7 @@ export default function Writing() {
     const s = q().trim().toLowerCase();
     return !s || `${r.company} ${r.role} ${r.question}`.toLowerCase().includes(s);
   };
+  const passAll = (r: Row) => passType(r) && passSec(r) && passDec(r) && passQ(r);
   // Similar questions or answers: groups by meaning from a local embedding model on the server
   // (lib/embed.ts). Asked for once per mode, type and scope, not per filter, so marking an answer never
   // regroups the list. The first request in a new scope embeds its new texts (about 50 a second).
@@ -171,7 +173,7 @@ export default function Writing() {
   const sim = () => (simRes.state === "ready" || simRes.state === "refreshing" ? simRes.latest : undefined)?.mode === simMode() ? simRes.latest : undefined;
   const keyOf = (r: Row) => (simMode() ? (sim() ? (sim()!.of.get(r.id) ?? r.id) : "") : group() === "opening" ? opening(r.answer) : "");
   const shown = createMemo(() => {
-    const list = rows().filter((r) => passType(r) && passSec(r) && passDec(r) && passQ(r));
+    const list = rows().filter(passAll);
     if (group() === "none") return list;
     const size = new Map<string, number>();
     for (const r of list) size.set(keyOf(r), (size.get(keyOf(r)) ?? 0) + 1);
@@ -286,8 +288,24 @@ export default function Writing() {
   const scopeLabel = () => {
     const s = v()?.scope;
     if (!s) return "";
+    if (s.mode === "all") return "All dates";
     if (s.mode === "paths") return `${s.paths.length} listed paths`;
     return s.from === s.to ? `${fmtDate(s.from)}${p("scope", "newest") === "newest" ? " · newest" : ""}` : `${fmtDate(s.from)} – ${fmtDate(s.to)}`;
+  };
+  // "All dates" keeps the open answer; the other scopes may not hold it.
+  const setMode = (m: string) =>
+    setParams({ scope: m === "newest" ? undefined : m, ...(m === "all" ? {} : { sel: undefined }), ...(m === "range" && !p("from") && v() ? { from: v()!.newest, to: v()!.newest } : {}) });
+  // The line above the list: which dates it covers, and how many pieces that pass the same filters it leaves out.
+  const covers = () => {
+    const s = v()!.scope;
+    if (s.mode === "paths") return "Only the listed postings are shown";
+    if (s.mode === "date" && !s.to) return "Nothing with a date yet.";
+    if (s.mode === "date") return `Only ${s.from === s.to ? fmtDate(s.from) : "this range"} is shown.`;
+    return "Every date is shown";
+  };
+  const span = () => {
+    const d = shown().map((x) => x.date).filter(Boolean).sort();
+    return [...new Set([d[0], d.at(-1)])].filter(Boolean).map((x) => fmtDate(x!)).join(" – ");
   };
   const r = () => v()?.report;
   const staleNotes = () => (v()?.notes ?? []).filter((n) => n.state && n.state !== "current");
@@ -331,7 +349,7 @@ export default function Writing() {
                 from={p("from", v()?.newest ?? "")}
                 to={p("to", v()?.newest ?? "")}
                 paths={pathsText()}
-                setMode={(m) => setParams({ scope: m === "newest" ? undefined : m, sel: undefined, ...(m === "range" && !p("from") && v() ? { from: v()!.newest, to: v()!.newest } : {}) })}
+                setMode={setMode}
                 setRange={(from, to) => setParams({ scope: "range", from, to, sel: undefined })}
                 setPaths={(t) => {
                   localStorage.setItem(PATHS_KEY, t);
@@ -412,6 +430,27 @@ export default function Writing() {
                 set={(k, val, dflt) => setParams({ [k]: val === dflt ? undefined : val })}
                 clear={() => setParams({ sec: undefined, dec: undefined, group: undefined })}
               />
+            </div>
+            <div class="wr-more">
+              <Show when={v()}>
+                {(d) => (
+                  <>
+                    <span>
+                      {covers()}
+                      <Show when={d().scope.mode === "date"}>
+                        {" "}
+                        <b>{others().filter(passAll).length} more</b> {d().newest ? "on other dates" : "without one"}
+                      </Show>
+                      <Show when={d().scope.mode === "all" && span()}>
+                        , <b>{span()}</b>
+                      </Show>
+                    </span>
+                    <button class="text-btn" onClick={() => setMode(d().scope.mode === "all" ? "newest" : "all")}>
+                      {d().scope.mode === "all" ? "Newest date only" : "Show all dates"}
+                    </button>
+                  </>
+                )}
+              </Show>
             </div>
           </div>
           <div class="wr-scroll" ref={listEl}>
@@ -683,7 +722,7 @@ function ScopePicker(props: {
       <Show when={open()}>
         <Popover class="wr-pop wr-scope-pop" role="dialog" aria-label="Scope" anchor={root} trigger={root} onClose={(why) => (setOpen(false), why === "esc" && button.focus())}>
           <div class="seg-group" role="group" aria-label="Scope">
-            <For each={[["newest", "Newest date"], ["range", "Date range"], ["paths", "Path list"]] as const}>
+            <For each={[["newest", "Newest date"], ["all", "All dates"], ["range", "Date range"], ["paths", "Path list"]] as const}>
               {([k, label]) => (
                 <button class="seg" classList={{ on: props.mode === k }} aria-pressed={props.mode === k} onClick={() => props.setMode(k)}>
                   {label}

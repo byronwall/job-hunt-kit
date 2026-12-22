@@ -204,6 +204,26 @@
   width: 210px;
 }
 
+/* What the list covers and what it leaves out. Always one line, so a change of scope moves nothing. */
+.wr-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px 0 12px;
+  border-top: 1px solid var(--line);
+  background: var(--head-tint);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.wr-more b {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Rows: question and date, then company and state, then the opening words. A colored rail marks the decision. */
 .wr-scroll {
   flex: 1;

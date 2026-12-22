@@ -20,7 +20,8 @@ export async function POST({ request }: APIEvent) {
     if (s?.mode === "paths") {
       if (!Array.isArray(s.paths) || s.paths.length > 2000) throw new Error("paths is a list of up to 2000 posting paths");
       scope = { mode: "paths", paths: s.paths.map(String) };
-    } else if (s?.mode === "date") {
+    } else if (s?.mode === "all") scope = { mode: "all" };
+    else if (s?.mode === "date") {
       if (!DAY.test(s.from) || !DAY.test(s.to) || s.from > s.to) throw new Error("A date range needs from ≤ to, as YYYY-MM-DD");
       scope = { mode: "date", from: s.from, to: s.to };
     }
