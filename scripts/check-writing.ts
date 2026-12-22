@@ -87,6 +87,10 @@ assert.deepEqual(
   ],
   "the 12-16 draft is outside the date scope; the undated block stays",
 );
+assert.deepEqual(v.others.map((b) => b.id), [`${A}#d1`], "what the scope leaves out");
+const every = collect({ mode: "all" });
+assert.deepEqual(every.blocks.map((b) => b.id).sort(), [...v.blocks, ...v.others].map((b) => b.id).sort(), "all dates holds the scope and what it left out");
+assert.equal(every.others.length, 0);
 assert.equal(a[0].answer, "I build tools.\nSecond line.");
 assert.equal(a[0].source, "PROJ-01, NOPE-99", "raw source kept as written");
 assert.deepEqual(a.map((b) => b.kind), ["written", "contact", "written", "written", "letter"]);

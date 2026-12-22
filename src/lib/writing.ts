@@ -51,12 +51,13 @@ export type Note = {
   block?: string; // block id when current
 };
 
-export type Scope = { mode: "date"; from: string; to: string } | { mode: "paths"; paths: string[] };
+export type Scope = { mode: "all" } | { mode: "date"; from: string; to: string } | { mode: "paths"; paths: string[] };
 
 export type WritingView = {
   scope: Scope;
   newest: string;
   blocks: Block[];
+  others: Block[]; // outside the dates in scope, so the page can say how much it leaves out; empty for a path list
   notes: Note[];
   report: {
     postings: number; // postings in scope
@@ -182,7 +183,8 @@ export function collect(scope?: Scope): WritingView {
       return null;
     }
   };
-  let all: Block[] = [];
+  const all: Block[] = [];
+  const others: Block[] = [];
   let newest = "";
   let paths: string[];
   if (scope?.mode === "paths") {
@@ -204,10 +206,11 @@ export function collect(scope?: Scope): WritingView {
   }
   const s: Scope = scope ?? { mode: "date", from: newest, to: newest };
   for (const [p, blocks] of per) {
-    if (s.mode === "date") {
-      const dated = blocks.filter((b) => b.date && b.date >= s.from && b.date <= s.to);
-      if (!dated.length) continue; // a posting joins a date scope through its dated blocks
-      all.push(...blocks.filter((b) => !b.date || dated.includes(b)));
+    if (s.mode !== "paths") {
+      const inDates = (b: Block) => s.mode === "all" || (!!b.date && b.date >= s.from && b.date <= s.to);
+      const joins = blocks.some(inDates); // a posting joins a date scope through its dated blocks
+      for (const b of blocks) (joins && (!b.date || inDates(b)) ? all : others).push(b);
+      if (!joins) continue;
       report.postings++;
       report.withAnswers += blocks.some((b) => b.section === "answers") ? 1 : 0;
     } else {
@@ -217,14 +220,14 @@ export function collect(scope?: Scope): WritingView {
       else report.empty.push(p);
     }
   }
-  if (s.mode === "date") report.gaps = report.gaps.filter((g) => all.some((b) => b.path === g.path));
+  if (s.mode !== "paths") report.gaps = report.gaps.filter((g) => all.some((b) => b.path === g.path));
   report.blocks = all.length;
   report.recorded = all.filter((b) => b.section === "answers").length;
   report.drafts = all.filter((b) => b.section === "drafts").length;
   report.undated = all.filter((b) => !b.date).length;
   const { notes, hash, error } = readNotes();
   matchNotes(notes, [...per.values()].flat());
-  return { scope: s, newest, blocks: all, notes, report, file: { path: REVIEW_FILE, hash, error } };
+  return { scope: s, newest, blocks: all, others, notes, report, file: { path: REVIEW_FILE, hash, error } };
 }
 
 // ---------- Review notes ----------
