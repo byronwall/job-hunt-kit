@@ -1,0 +1,23 @@
+{
+  "map": "docs/journeys/measured-jobs.yaml",
+  "stamped": "2026-12-22T05:46:49+00:00",
+  "map_hash": "3959fe0c6bd351b1413b5903025b02456275d02741af6448d23e57ff8e4d17f1",
+  "commit": "6f4cbe83104e324e2e386261e49ef22f255532b1",
+  "files": {
+    "src/components/Application.tsx": "98b751740be8e842710b72b4fa8b970e245ba5847ce30c94232dcb68bb59f0e3",
+    "src/components/DocPane.tsx": "2931a38803b36b2e931b19494f294699c27b39ce5d6b34c978b5ab46b175cb86",
+    "src/components/FitBreakdown.tsx": "93710ec92f7a92b4c943ad47482add5c27e11c1f2c239bf4a079c3d87fb2fd49",
+    "src/components/PostingPane.tsx": "9ced04da87554dd53af88c52145887c40835c49e6c56790605d2f38686b55510",
+    "src/components/ResumePane.tsx": "80657b11049858590233049a55ad44edc67dc991cac7a69240f284a953e7b269",
+    "src/components/SearchBox.tsx": "63cb1b5d4b46bbbc4bef4d24592de5cc8696c6d0633765d389d9fe9a7ae13df3",
+    "src/components/Shell.tsx": "2f3ca524061fb16f75daf84e3cd5e0dbf49832f3c7d7880f1af97d970869223e",
+    "src/components/Triage.tsx": "f93e51abbf39b1178727e1c754b74a4e40668a9c99368ba417399b535efe0369",
+    "src/lib/fit-score.ts": "6f71a875c4f0931370c23f11e50a0854583de3ab52f51107a1b28c80e061a01b",
+    "src/lib/rank.ts": "7ed327162be37469ab0aff5ce09a9e28aacbebb9c03b7aa9eecbcf4952d7800d",
+    "src/lib/search.ts": "5f4140ceb995b3f369e55567b0cc26ea9273c46292255a22d1867b6da5f05880",
+    "src/routes/claims.tsx": "81a3a7ec9f0364ca98bf82c395ca8fde3b0f31ce7c3973215822f9e106af9a71",
+    "src/routes/postings/index.tsx": "faaf14b4d3db2db870b38851e59065abd50e8cfe9ec45c17747ca3bf7eaf61ef",
+    "src/routes/resumes/index.tsx": "ce82a08c0d51a7daf540c35ca81693c99acc1e475a39f01a5d478005e7c66179"
+  },
+  "proposals": {}
+}
