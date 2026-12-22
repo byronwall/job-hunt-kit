@@ -1,6 +1,6 @@
 ---
 name: draft-resume
-description: Draft a one-page resume for a target posting from the user's claims in the job-hunt data folder. Every bullet cites claim IDs. Use when the user asks for a resume, a tailored resume, or resume context for a posting.
+description: Draft a one-page or two-page resume for a target posting from the user's claims in the job-hunt data folder. Every bullet cites claim IDs. Use when the user asks for a resume, a tailored resume, or resume context for a posting.
 ---
 
 # Draft resume
@@ -8,6 +8,15 @@ description: Draft a one-page resume for a target posting from the user's claims
 ## Step 0. Read the user's notes
 
 Read `agent-notes/draft-resume.md` in the data folder if it exists. Its rules add to this skill and win where they differ.
+
+## Step 0b. Get the page length
+
+Run `pnpm jh length <posting path>` before you draft or revise. It prints `pages: 1` or `pages: 2`. With `resume_length: random` in `profile/target.md`, it draws the length once and saves it in `data/resume-length.csv`. The user compares response rates by that length, so:
+
+- Use the length it prints, even when the other one looks better for the posting. Never edit or delete a row to get another draw.
+- Run it only when you are ready to draft: after the eligibility checks, and not for a form that takes the public generic resume.
+- For 2 pages, put `pages: 2` in the resume's front matter and follow "Two pages" in step 3. For 1 page, leave `pages` out.
+- A base of the other length is fine. Cut or extend it to the length you got, and fix `pages` and the section order.
 
 ## Step 1. Start from an earlier resume
 
@@ -67,6 +76,13 @@ Layout, in this order:
   - If the user built a project with coding agents under the user's direction, use "built" or "designed", never "hand-wrote". Keep benchmark numbers with their condition ("at 100,000 rows", "on a 100-node graph").
   - Use a confirmed claim about a project's origin or lineage when a posting values the story behind it.
 - Skills: one or two lines. Each skill needs a confirmed claim, or a project claim if you write it as side-project use. Cite every claim the line rests on. Each skill the posting names also needs a bullet on the page that shows it in use; a skill with no bullet reads as filler. Add the bullet or drop the skill.
+- **Two pages** (`pages: 2`): about 1.5 to 1.6 pages of content. Page 2 stays open so it does not feel crowded. The rules above hold, with these changes:
+  - Order: summary, Experience, Selected projects, Education, Skills. Skills is the last section.
+  - Page 1 is for the most recent software work: the current role gets 8–12 bullets and the previous software role 6–11. Put the strongest first in each role. A reader who stops at page 1 must have the whole case.
+  - Older or part-software roles stay thin: a description line plus 1–2 bullets. Do not use them to fill the page.
+  - Projects: 2 or 3 that fit the posting, 3–4 lines each. Say what it is and who it is for, then what the user built, then one result.
+  - Skills: two short lines, each with a bold label.
+  - Extra room is for more evidence, not longer wording. Each added bullet needs its own confirmed claim and a reason this employer would care. Do not say one thing twice.
 - Every line with a fact ends with its citations, for example `[ACME-01]`. This includes the summary, projects, skills, and education.
 
 ## Step 4. Word each line from the claim, not past it
@@ -95,8 +111,9 @@ Start from each claim's `Resume lines`, then check them against the claim's acco
 1. `pnpm jh check` — unknown IDs, and `claims` that do not match the body.
 2. `pnpm jh verify --cited-only <resume path>` (skip it inside an application worker: `apply-and-log` uses the self-audit only) — Jev flags a line its claims do not support. Fix each flag. Do not fix a flag by trimming away the posting's top evidence: rewrite it, find stronger evidence in the local claims, or move the evidence to another line. Verify catches added facts well, so 0 flags is the normal result. A summary sentence that states counts no claim holds (for example total years of experience) may flag; the saved answer that holds the counts is the source, so leave that flag. Verify does not read `limits`, ownership, or scope drift: the self-audit below is the real check.
 3. **Layout gate:** Run `node <kit>/scripts/resume-pdf.ts <resume path>` from the data folder, where `<kit>` is the kit's folder. In Codex, request permission for each renderer invocation with `sandbox_permissions: "require_escalated"`, so Chrome can launch. The renderer overwrites `tmp/<input basename>.html`, `.pdf`, and `.png`, so check those paths before running. Never overwrite a submitted PDF. Never show the user a resume until this prints `layout: ok` (exit code 0).
-   - `pages` must be 1. Over: cut low-value lines before you cut evidence.
-   - `FILL`: the page must be at least 93% full. Add claim-backed lines until it is: first another bullet in the current role, then one in the previous role, then a project. Do not pad wording.
+   - `pages` must match the length from step 0b (`LENGTH` when the front matter does not). Over: cut low-value lines before you cut evidence.
+   - `FILL`, two pages: page 1 at least 87% full, and page 2 50–60% full. Add or cut whole bullets. A role never leaves one lone bullet on a page, so a short role moves to page 2 whole. `ORDER`: Skills is not last. Read both pages of the PDF.
+   - `FILL`, one page: the page must be at least 93% full. Add claim-backed lines until it is: first another bullet in the current role, then one in the previous role, then a project. Do not pad wording.
    - `DANGLING`: a bullet or description line whose last line holds a few words. Fix each one: cut it to one line, add real detail until the last line is at least half full, or split it into two full bullets. A fix can make another line dangle or change the fill, so render again after each round.
    - When a one-page draft is short, read the fill and dangling-line results together. Shortening each wrap can leave the page even emptier. Use the coverage map to restore details that explain the scope, users, or implementation of the posting's top requirements. Add those details in complete lines, then render again.
    - Repeat until `layout: ok`. In your message to the user, give the fill percent and say the layout gate passed.

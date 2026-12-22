@@ -1,13 +1,15 @@
-// A resume Markdown file as the one-page HTML document that becomes its Letter PDF.
+// A resume Markdown file as the HTML document that becomes its Letter PDF: one page, or two with `pages: 2`.
 // scripts/resume-pdf.ts (with layout checks) and /api/resume-pdf (in the app) both render from here.
 // Drops front matter, the Omitted and Questions sections, and [CLAIM-NN] citations unless `keep`.
 // A heading line `### Org — Title | Dates` puts the dates on the right.
 // A plain paragraph right under a role heading renders as a muted italic description line.
 import { marked } from "marked";
 import { chromium } from "playwright-core";
+import { resumePages } from "./resume-length.ts";
 import { targetMeta } from "./store.ts";
 
 export function resumeHtml(src: string, title: string, keep = false): string {
+  const css = resumePages(src) === 2 ? CSS + twoPageCss(src.match(/^# (.+)$/m)?.[1] ?? "") : CSS;
   let md = src.replace(/^---\n[\s\S]*?\n---\n/, "");
   md = md.replace(/\n## (Omitted|Questions)\b[\s\S]*?(?=\n## |$)/g, "\n");
   if (!keep) md = md.replace(/ *\[[A-Z]+-\d+(?:, *[A-Z]+-\d+)*\]/g, "");
@@ -31,7 +33,7 @@ export function resumeHtml(src: string, title: string, keep = false): string {
 
   let html = marked.parse(md) as string;
   html = html.replace(/<h3>(.*?) \| (.*?)<\/h3>/g, '<h3><span>$1</span><span class="date">$2</span></h3>');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>${CSS}</style></head><body>${html}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>${css}</style></head><body>${html}</body></html>`;
 }
 
 // The installed Google Chrome, headless. The flags keep macOS from asking for the keychain.
@@ -57,6 +59,16 @@ export async function resumePdf(src: string, title: string, keep = false): Promi
     await browser.close();
   }
 }
+
+// Page 2 carries the name and page number. Headings and description lines stay with their first bullet.
+const twoPageCss = (name: string) => `
+@page { @top-right { content: "${name.replace(/["\\\\]/g, "")} · page " counter(page); font: 8pt "Helvetica Neue", Arial, sans-serif; color: #475461; } }
+@page :first { @top-right { content: none; } }
+h2, h3 + p { break-after: avoid; }
+p { break-inside: avoid; }
+li:first-child:not(:last-child) { break-after: avoid; }
+li:last-child:not(:first-child) { break-before: avoid; }
+`;
 
 const CSS = `
 @page { size: Letter; margin: .45in .55in; }

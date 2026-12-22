@@ -1,10 +1,11 @@
 // jh: check, search, and export the Markdown store. Run with `pnpm jh <command>`.
 import { execSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { stringify } from "yaml";
 import { cachedJobs, feedKey, fetchPosting, hasSoftwareRole, loadFeeds, loadFeedState, noteFeed, normalize, probe, pullFeed, pullPlan, BUDGET, MAX_GAP, saveFeeds, saveFeedState, workdayFeed, type Feed, type FeedState, type Job } from "../src/lib/feeds.ts";
 import { search } from "../src/lib/search.ts";
+import { daysBetween, drawLength, DRAWS, blockTest, isGeneric, lengthMismatch, lengthRows, lengthSetting, loadDraws, newcombe, outcome, pdfPages, perArm, sentPdf, wilson, WINDOW_DAYS, type Pages, type Row } from "../src/lib/resume-length.ts";
 import { codexLink } from "../src/lib/codex.ts";
 import { fetchForm, needsDraft, type FormField } from "../src/lib/forms.ts";
 import { addAnswer, addLog, addOutreach, buildIndex, markApplied, setInterview, setSection, setStatus } from "../src/lib/server.ts";
@@ -70,6 +71,7 @@ function check() {
   const ids = new Map<string, string>();
   const errors: string[] = [];
   const warn: string[] = [];
+  const draws = loadDraws();
   // Project tiers from profile/target.md resume_projects: every PROJ claim sits in exactly one.
   const tiers = docs.find((d) => d.path === "profile/target.md")?.meta.resume_projects ?? {};
   // People to ask routes must link the user's contacts system when profile/target.md sets people_url.
@@ -202,6 +204,9 @@ function check() {
             }
         }
       if (d.meta.status && !RESUME_STATUS.includes(d.meta.status)) errors.push(`${d.path}: status must be ${RESUME_STATUS.join(" | ")}`);
+      if (![undefined, 1, 2].includes(d.meta.pages)) errors.push(`${d.path}: pages must be 1 or 2`);
+      const wrong = d.meta.status !== "retired" && lengthMismatch(d.meta, draws);
+      if (wrong) warn.push(`${d.path}: ${wrong}`);
       if (d.meta.base && !paths.has(String(d.meta.base))) errors.push(`${d.path}: base "${d.meta.base}" does not exist`);
       if (d.meta.target && !paths.has(String(d.meta.target))) errors.push(`${d.path}: target "${d.meta.target}" does not exist`);
     }
@@ -1237,10 +1242,17 @@ function qaIssues(d: { path: string; meta: Record<string, any>; body: string }):
   const log = parseLog(d.body);
   const appliedLine = log.find((e) => e.text.startsWith("Applied"));
   if (!appliedLine) out.push("no Applied line in ## Log");
-  const pdf = appliedLine?.text.match(/\]\(((?:\.\.\/)+)(resumes\/[^)]+\.pdf)\)/)?.[2];
+  const pdf = sentPdf(d.body);
   if (!pdf) out.push("the Applied log line links no uploaded PDF (jh apply --pdf)");
   else if (!existsSync(join(ROOT, pdf))) out.push(`uploaded PDF ${pdf} does not exist`);
   else if (!git(`ls-files -- ${JSON.stringify(pdf)}`)) out.push(`uploaded PDF ${pdf} is not committed`);
+  // The resume-length test: the PDF sent has the drawn length, and no application skipped the draw once the test began.
+  const draws = loadDraws();
+  const draw = draws.find((x) => x.posting === d.path);
+  const sent = pdf && existsSync(join(ROOT, pdf)) ? pdfPages(join(ROOT, pdf)) : 0;
+  const generic = isGeneric(loadDocs(["resumes"]).find((x) => x.path === r));
+  if (draw && !generic && sent && sent !== draw.pages) out.push(`the uploaded PDF has ${sent} page${sent === 1 ? "" : "s"}, but the posting drew ${draw.pages}`);
+  if (!draw && !generic && draws.length && lengthSetting() === "random" && String(m.applied) >= draws[0].drawn) out.push("no resume-length draw (jh length must run before the resume is drafted)");
   const answers = parseAnswers(d.body);
   if (!answers.length) out.push("no ## Application answers");
   const seen = new Set<string>();
@@ -1324,6 +1336,90 @@ function workPrompt() {
   console.log(workEvidence(ctx, ix.claims.filter((c) => c.context === ctx.id)));
 }
 
+// `jh length <posting>`: the resume length for a posting: the setting, or its one saved random draw.
+// `jh length`: the test so far, by drawn length. `--csv [path]` also writes one row per draw.
+function length() {
+  const setting = lengthSetting();
+  if (positional().length) {
+    const p = postingArg();
+    if (!p.startsWith("postings/")) throw new Error("Give a posting path");
+    const had = loadDraws().find((d) => d.posting === p);
+    if (!had && setting !== "random") return console.log(`pages: ${setting}  (resume_length in profile/target.md; not randomized)`);
+    const postings = loadDocs(["postings"]);
+    const meta = postings.find((d) => d.path === p)!.meta;
+    // One job saved under two company slugs. Inside one company, a shared URL is a careers page that lists many jobs.
+    const job = (u: unknown) => String(u ?? "").replace(/#.*$/, "").replace(/\/+$/, "").toLowerCase();
+    const twins = postings.filter((d) => dirname(d.path) !== dirname(p) && job(meta.url) && job(d.meta.url) === job(meta.url));
+    const sent = postings.filter((d) => d.path === p).concat(twins).find((d) => d.meta.applied || SENT.includes(String(d.meta.status)));
+    if (!had && sent) throw new Error(`${sent.path === p ? p : `${p} is the same job as ${sent.path}, which`} is already applied; a draw comes before the resume`);
+    const d = had ?? drawLength(p, today(), twins.map((d) => d.path));
+    return console.log(`pages: ${d.pages}  (${had ? `drawn ${d.drawn}` : `drawn now, saved in ${DRAWS}`}; final for this posting)`);
+  }
+  const docs = loadDocs(["postings"]);
+  const rows = lengthRows([...docs, ...loadDocs(["resumes"])], loadDraws(), today());
+  if (has("csv")) {
+    const out = flag("csv") || "tmp/resume-length.csv";
+    const inode = (f: string) => (existsSync(resolve(ROOT, f)) ? statSync(resolve(ROOT, f)).ino : f);
+    if (inode(out) === inode(DRAWS) || resolve(ROOT, out) === resolve(ROOT, DRAWS)) throw new Error(`${DRAWS} holds the draws. Export to another path.`);
+    const cols: [string, (r: Row) => string | number][] = [
+      ["posting", (r) => r.posting], ["company", (r) => r.company], ["via", (r) => r.via], ["drawn", (r) => r.drawn],
+      ["block", (r) => r.block + 1], ["pages_drawn", (r) => r.pages], ["generic", (r) => Number(r.generic)], ["pages_sent", (r) => r.sentPages || ""], ["applied", (r) => r.applied], ["status", (r) => r.status],
+      ["window_closed", (r) => Number(r.mature)], ["positive", (r) => Number(!!r.positive)], ["days_to_positive", (r) => (r.positive ? daysBetween(r.applied, r.positive) : "")],
+      ["rejected", (r) => Number(!!r.rejected)], ["days_to_rejection", (r) => (r.rejected ? daysBetween(r.applied, r.rejected) : "")],
+    ];
+    const cell = (v: string | number) => (/[",\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));
+    mkdirSync(dirname(resolve(ROOT, out)), { recursive: true });
+    writeFileSync(resolve(ROOT, out), [cols.map(([n]) => n), ...rows.map((r) => cols.map(([, f]) => cell(f(r))))].map((l) => l.join(",")).join("\n") + "\n");
+    console.log(`wrote ${rows.length} rows to ${out}\n`);
+  }
+  const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+  const median = (xs: number[]) => {
+    const s = xs.sort((a, b) => a - b);
+    return s.length ? String((s[Math.floor((s.length - 1) / 2)] + s[Math.floor(s.length / 2)]) / 2) : "-";
+  };
+  const arm = (pages: Pages) => {
+    const all = rows.filter((r) => r.pages === pages);
+    const sent = all.filter((r) => r.applied && !r.generic);
+    const done = sent.filter((r) => r.mature);
+    return { all, sent, done, open: sent.filter((r) => !r.mature), k: done.filter((r) => r.positive).length };
+  };
+  const [a, b] = [arm(1), arm(2)];
+  const line = (name: string, f: (x: typeof a) => string | number) => console.log(`${name.padEnd(34)}${String(f(a)).padStart(16)}${String(f(b)).padStart(16)}`);
+  console.log(`Resume length test · setting: ${setting} · window: ${WINDOW_DAYS} days after applying\n`);
+  console.log(`${"".padEnd(34)}${"1 page".padStart(16)}${"2 pages".padStart(16)}`);
+  line("Drawn", (x) => x.all.length);
+  line("Sent", (x) => x.sent.length);
+  line("Sent the public resume (left out)", (x) => x.all.filter((r) => r.applied && r.generic).length);
+  line("Sent at the other length", (x) => x.sent.filter((r) => r.sentPages && r.sentPages !== r.pages).length);
+  line("Sent with no PDF on record", (x) => x.sent.filter((r) => !r.sentPages).length);
+  line("Window open (not compared yet)", (x) => x.open.length);
+  line("  positive so far", (x) => x.open.filter((r) => r.positive).length);
+  line("Window closed", (x) => x.done.length);
+  line("  positive response", (x) => x.k);
+  line("  rate", (x) => (x.done.length ? pct(x.k / x.done.length) : "-"));
+  line("  95% interval", (x) => (x.done.length ? wilson(x.k, x.done.length).map(pct).join(" to ") : "-"));
+  line("  rejected", (x) => x.done.filter((r) => r.rejected).length);
+  line("  median days to positive", (x) => median(x.done.filter((r) => r.positive).map((r) => daysBetween(r.applied, r.positive))));
+  line("  median days to rejection", (x) => median(x.done.filter((r) => r.rejected).map((r) => daysBetween(r.applied, r.rejected))));
+  console.log("");
+  if (a.done.length && b.done.length) {
+    const [lo, hi] = newcombe(a.k, a.done.length, b.k, b.done.length);
+    console.log(`Difference, 2 pages minus 1 page: ${pct(b.k / b.done.length - a.k / a.done.length)} (95% interval ${pct(lo)} to ${pct(hi)})`);
+    console.log(`Exact test within draw blocks, two-sided: p = ${blockTest([...a.done, ...b.done]).toFixed(3)}`);
+  } else console.log("No comparison yet: each length needs applications whose window has closed.");
+
+  // How many applications the test needs, from the response rate of every application sent so far.
+  const past = docs.map((d) => outcome(d, today())).filter((o) => o.applied);
+  const closed = past.filter((o) => o.mature);
+  const base = closed.length >= 100 ? closed : past;
+  const k = base.filter((o) => o.positive).length;
+  if (!k) return console.log("\nNo positive response on record yet, so the sample size cannot be estimated.");
+  const p = k / base.length;
+  console.log(`\nResponse rate of all applications${base === past ? " (many windows still open, so it can rise)" : ""}: ${k} of ${base.length}, ${pct(p)}`);
+  console.log("Applications needed per length, for 80% power at the 5% level:");
+  for (const m of [1.5, 2, 3]) if (p * m < 1) console.log(`  to detect ${pct(p)} against ${pct(p * m)} (${m}x): about ${perArm(p, p * m)}`);
+}
+
 const usage = `jh: Job Hunt CLI
   next                          what to do next, with the prompt to give an agent
   work-prompt <role>            the prompt that asks your work GitHub about a role's open questions
@@ -1345,6 +1441,8 @@ const usage = `jh: Job Hunt CLI
   verify --cited-only <resume.md>                send only this resume's cited lines and their own evidence to Jev
   resumes [--posting p.md]      list resumes with base, sent, and reviews
   resumes near <posting.md>     rank earlier resumes as a starting point for a posting
+  length <posting.md>           the resume length for a posting; with resume_length: random, one saved draw per posting
+  length [--csv [path]]         the resume-length test: responses by drawn length, with intervals and an exact test
   team clues <posting.md>       print hiring clues and search queries for the hiring-team skill
   logos [--force]               fetch company favicons into cache/logos
   apply <posting.md> --resume resumes/x.md --pdf resumes/applications/x.pdf [--via greenhouse] [--note "..."] [--date YYYY-MM-DD]   record an application
@@ -1360,7 +1458,7 @@ const usage = `jh: Job Hunt CLI
   batch [--n 40] [--date YYYY-MM-DD] [--all] [--paths]   eligible pool for the next application batch, one posting per company
   applied [words...] [--all]    the pipeline: stage, days since last event, follow-ups due; words match company and title`;
 
-const run: Record<string, () => unknown> = { next, "work-prompt": workPrompt, batch, form, apply, answer, status, log, interview, reach, applied, qa, codex, check, claims, resumes, search: searchCmd, feeds, posting: postingAdd, poor, fit, triage, evidence, verify, logos, team };
+const run: Record<string, () => unknown> = { next, "work-prompt": workPrompt, batch, form, apply, answer, status, log, interview, reach, applied, qa, codex, check, claims, resumes, search: searchCmd, feeds, posting: postingAdd, poor, fit, length, triage, evidence, verify, logos, team };
 try {
   await (run[cmd ?? ""] ?? (() => console.log(usage)))();
 } catch (e) {

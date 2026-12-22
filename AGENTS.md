@@ -52,6 +52,7 @@ audits/<date>-<slug>.md      # an audit of the user's public presence (LinkedIn,
 audits/assets/               # banner sources and other files an audit drafts
 data/feeds.json              # ATS job feeds (Ashby, Greenhouse, Lever, Workday), with optional tags
 data/linkedin-network.json   # cache of signed-in LinkedIn searches: 1st- and 2nd-degree people per company
+data/resume-length.csv        # the drawn page length of each posting in the resume length test; written only by `jh length`
 data/writing-review.md       # the user's review notes on saved application writing (Writing page)
 cache/                       # raw feed JSON and fetched pages (ignored by git)
 agent-notes/<skill>.md       # the user's personal rules for one skill (prompts: prompt-<name>.md)
@@ -107,6 +108,7 @@ Open:
 
 `profile/target.md` front matter is the fit filter: `roles`, `salary_floor`, `location`, `dealbreakers`, `red_flags`, `prefer`.
 Its `resume_projects` puts every PROJ claim in one tier: `featured`, `optional`, or `hidden`. Featured projects lead every resume unless a posting gives a real reason. `jh check` fails a resume that cites a hidden project and warns on a PROJ claim with no tier.
+`resume_length` is `1` (the default), `2`, or `random` (see "Resume length test").
 Three more keys hold personal settings:
 
 ```yaml
@@ -266,6 +268,18 @@ The full posting text, as fetched.
   - The kind comes from the requirement text: "preferred", "bonus", "nice to have", "helps", or "a plus" make a preferred row; "N+ years" or "years" a years row; "at scale", "large-scale", or "millions of" a scale row. All other rows are required. Start the Requirement cell with `[req]`, `[pref]`, `[years]`, or `[scale]` to set the kind by hand.
   - A deal-breaker set to `no` sorts the posting below every other score. A score from a `## Jev draft` table shows muted, as a draft.
   - All weights and the kind rules live in `src/lib/fit-score.ts`. Change them there only.
+
+### Resume length test
+
+`resume_length: random` in `profile/target.md` turns on a randomized test of one-page against two-page resumes. The code is in `src/lib/resume-length.ts`.
+
+- **Draw:** `pnpm jh length <posting>` draws once per posting, before its resume is drafted, and appends a row to `data/resume-length.csv`. Each block of 4 draws holds two of each length. A posting that is already applied cannot draw, and neither can a second file for the same job URL under another company slug.
+- **Length on the resume:** `pages: 2` in the resume's front matter (no key means 1). The layout gate, `jh check`, and `jh qa` report a resume or PDF that does not match the draw.
+- **Primary outcome:** a positive response is the first `Talking`, `Interviewing`, or `Offer` line in the posting's `## Log`, at most 28 days after `applied:`. A later rejection does not remove it. A receipt, or a next step sent to every applicant (`jh log`), does not count.
+- **Secondary outcomes:** rejections in the window, and median days to a positive response and to a rejection.
+- **Who is compared:** every sent application with a draw whose 28 days have passed, in the arm it drew, even when the PDF had the other length. Applications with no draw (older ones) are never compared. A form that takes only a link to the public resume is left out too: put `generic: true` in the front matter of that resume record.
+- **Reading it:** the test compares the two formats as a whole: length, extra evidence, and section order. Positive responses are rare, so `jh length` prints how many applications each arm needs. Decide on the final count, not on an early p-value.
+- **Check:** `node scripts/check-length.ts` tests the draw, the export, and the statistics on a throwaway folder. Run it after a change to this code.
 
 ### Applications and notes
 
@@ -495,7 +509,9 @@ pnpm jh evidence --all --write     # quick pass for every posting with no fit ch
 pnpm jh verify [resume.md]         # check resume lines against their cited claims; no path checks every resume and claim line
 pnpm jh resumes [--posting p.md]   # list resumes with base, sent, and review scores
 pnpm jh resumes near <posting.md>  # rank earlier resumes as a starting point for a posting
-node scripts/resume-pdf.ts <resume.md>   # render a resume to tmp/ HTML, PDF, and PNG; prints pages and height used
+node scripts/resume-pdf.ts <resume.md>   # render a resume to tmp/ HTML, PDF, and PNG; prints pages and how full each is
+pnpm jh length <posting.md>        # the page length for a posting's resume; with `resume_length: random`, one saved draw
+pnpm jh length [--csv [path]]      # the resume length test: responses by drawn length; --csv writes one row per draw (tmp/resume-length.csv)
 pnpm jh apply <posting.md> --resume resumes/x.md --pdf resumes/applications/x.pdf [--via Greenhouse] [--note "..."] [--date]   # record an application
 pnpm jh codex <posting.md> [--print]   # open a Codex apply-and-log thread in the ChatGPT desktop app; press Enter there
 pnpm jh qa [posting.md] [--pass [--note "..."]]   # applications waiting for review, with mechanical checks; --pass records qa: <date>
