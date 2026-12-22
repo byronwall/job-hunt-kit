@@ -279,6 +279,7 @@ The full posting text, as fetched.
 - **Secondary outcomes:** rejections in the window, and median days to a positive response and to a rejection.
 - **Who is compared:** every sent application with a draw whose 28 days have passed, in the arm it drew, even when the PDF had the other length. Applications with no draw (older ones) are never compared. A form that takes only a link to the public resume is left out too: put `generic: true` in the front matter of that resume record.
 - **Reading it:** the test compares the two formats as a whole: length, extra evidence, and section order. Positive responses are rare, so `jh length` prints how many applications each arm needs. Decide on the final count, not on an early p-value.
+- **Check:** `node scripts/check-length.ts` tests the draw, the export, and the statistics on a throwaway folder. Run it after a change to this code.
 
 ### Applications and notes
 
