@@ -1,7 +1,9 @@
 import { A } from "@solidjs/router";
 import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
-import { Logo } from "../components/ui.tsx";
-import { fmtDate, ofKind, statusOf, store, today } from "../lib/client.ts";
+import { showError } from "../components/Toast.tsx";
+import { CopyIcon, Logo } from "../components/ui.tsx";
+import { copyPng, fmtDate, ofKind, statusOf, store, today } from "../lib/client.ts";
+import { toPng } from "../lib/png.ts";
 import type { Index, Item } from "../lib/types.ts";
 import "../components/stats.css";
 
@@ -209,12 +211,25 @@ export default function Stats() {
 
   const [moreCos, setMoreCos] = createSignal(false);
   const n = () => s();
+  let page!: HTMLDivElement;
 
   return (
-    <div class="page st">
+    <div class="page st" ref={page}>
       <div class="st-kpis">
         <div class="st-kpi st-title">
-          <h1>Job hunt stats</h1>
+          <h1>
+            <button
+              type="button"
+              class="icon-btn st-copy"
+              data-no-png
+              title="Copy as PNG"
+              aria-label="Copy as PNG"
+              onClick={(e) => copyPng(toPng(page), e.currentTarget).catch((err) => showError(`Copy failed: ${(err as Error).message}`))}
+            >
+              <CopyIcon />
+            </button>
+            Job hunt stats
+          </h1>
           <span class="st-k-sub num">{n().firstApp ? `since ${fmtDate(n().firstApp)} · as of ${fmtDate(today())}` : `as of ${fmtDate(today())}`}</span>
         </div>
         <Kpi label="Companies" value={fmt(n().cos.length)} sub={`${fmt(n().coApplied)} applied to`} href="/companies" />

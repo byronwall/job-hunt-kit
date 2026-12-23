@@ -26,6 +26,10 @@
   margin: 2px 0 0;
   white-space: nowrap;
 }
+.st-copy {
+  margin: -4px 2px -4px -5px;
+  vertical-align: middle;
+}
 .st-kpi {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

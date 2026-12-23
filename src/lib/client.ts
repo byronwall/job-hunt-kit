@@ -101,11 +101,19 @@ export const FIT_ORDER: Record<string, number> = { strong: 0, maybe: 1, unchecke
 
 export async function copyText(text: string, el?: HTMLElement) {
   await navigator.clipboard.writeText(text);
-  if (el) {
-    el.classList.remove("copied");
-    void el.offsetWidth;
-    el.classList.add("copied");
-  }
+  if (el) flashCopied(el);
+}
+
+// The clipboard takes the promise, so the click still counts as the user's action while the image is drawn.
+export async function copyPng(png: Promise<Blob>, el: HTMLElement) {
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+  flashCopied(el);
+}
+
+function flashCopied(el: HTMLElement) {
+  el.classList.remove("copied");
+  void el.offsetWidth;
+  el.classList.add("copied");
 }
 
 export const fmtDate = (d: string) => {
