@@ -36,13 +36,15 @@ export function resumeHtml(src: string, title: string, keep = false): string {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>${css}</style></head><body>${html}</body></html>`;
 }
 
-// The installed Google Chrome, headless. The flags keep macOS from asking for the keychain.
+// Chrome is the default. The shell option does not start the installed Chrome app.
 export function launchChrome() {
-  // Chrome aborts during macOS app registration inside Codex's Seatbelt sandbox.
+  // Both executables abort during macOS app registration inside Codex's Seatbelt sandbox.
   if (process.env.CODEX_SANDBOX === "seatbelt") {
     throw new Error('Cannot render a PDF inside the Codex macOS sandbox. Retry the render command or restart the app with sandbox_permissions: "require_escalated".');
   }
-  return chromium.launch({ channel: "chrome", headless: true, args: ["--use-mock-keychain", "--password-store=basic"] });
+  const renderer = process.env.JH_PDF_RENDERER ?? "chrome";
+  if (renderer !== "chrome" && renderer !== "shell") throw new Error('JH_PDF_RENDERER must be "chrome" or "shell".');
+  return chromium.launch({ channel: renderer === "shell" ? undefined : "chrome", headless: true, args: ["--use-mock-keychain", "--password-store=basic"] });
 }
 // Letter minus margins, in CSS px.
 export const PAGE_VIEWPORT = { width: 710, height: 970 };

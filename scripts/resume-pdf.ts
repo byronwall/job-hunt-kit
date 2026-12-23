@@ -7,7 +7,7 @@
 //   or splitting it into two full bullets.
 // - Right length: when the resume's posting has a drawn length (data/resume-length.csv), `pages` must match it.
 // Exit code: 1 when the page count is wrong, 2 when a layout check fails.
-// Run from the data folder with permission for Chrome to launch (it uses the installed Google Chrome):
+// Run from the data folder with the selected headless renderer installed:
 // node <kit>/scripts/resume-pdf.ts resumes/<file>.md [--keep-cites]
 // Codex: request permission for each invocation with sandbox_permissions: "require_escalated".
 // Output files in tmp/ use the input basename and are overwritten.

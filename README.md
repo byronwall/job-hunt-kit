@@ -55,7 +55,15 @@ The kit's code reads the data folder from `JH_ROOT`, else the current directory.
 ## Optional services
 
 - **Jev (TypeSafe).** `jh triage`, `jh evidence`, and `jh verify` ask Jev questions about postings and claims. Put `TYPESAFE_API_KEY=...` in your data folder's `.env`. Without a key, triage falls back to rules on location and pay.
-- **Google Chrome.** `scripts/resume-pdf.ts` renders a resume to PDF with your installed Chrome.
+- **PDF rendering.** The resume renderer uses installed Google Chrome by default. To install Playwright's separate headless Chromium shell, run this in the kit:
+
+  ```sh
+  PLAYWRIGHT_SKIP_BROWSER_GC=1 pnpm exec playwright-core install --only-shell chromium
+  ```
+
+  Run `JH_PDF_RENDERER=shell pnpm resume-pdf resumes/<file>.md` in your data folder. Set the same variable when starting the app to use the shell there. Both renderers use Chromium and need permission to run outside the Codex macOS sandbox.
+
+  For an HTML letter, run `JH_PDF_RENDERER=shell node <kit>/scripts/html-pdf.ts <input.html> <output.pdf> [output.png]`. Inspect the resulting PDF and screenshot.
 
 ## Where things are
 
